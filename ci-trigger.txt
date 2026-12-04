@@ -1,2 +1,3 @@
 Initial CI validation trigger for the uploaded callcenter-server archive.
 Run CI after adding source extraction and write-back step.
+Retry source import after synchronizing main.
