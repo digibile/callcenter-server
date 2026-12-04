@@ -65,7 +65,7 @@ async function mock(handler: (req: Request, body: Buffer) => Response | Promise<
   const srv = createServer(async (rq, rs) => {
     const chunks: Buffer[] = []; for await (const c of rq) chunks.push(c as Buffer);
     const body = Buffer.concat(chunks);
-    const r = await handler(new Request("http://x" + rq.url, { method: rq.method, headers: rq.headers as Record<string, string>, body: new Uint8Array(body) }), body);
+    const r = await handler(new Request("http://x" + rq.url, { method: rq.method, headers: rq.headers as Record<string, string> }), body);
     rs.writeHead(r.status, Object.fromEntries(r.headers)); rs.end(Buffer.from(await r.arrayBuffer()));
   });
   await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
