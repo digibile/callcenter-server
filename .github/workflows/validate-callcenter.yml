@@ -1,0 +1,74 @@
+name: Validate callcenter-server ZIP
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "callcenter-server (1).zip"
+      - ".github/workflows/validate-callcenter.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: ""
+
+      - name: Check archive and extract
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s "callcenter-server (1).zip"
+          unzip -t "callcenter-server (1).zip"
+          mkdir -p .ci-work
+          unzip -q "callcenter-server (1).zip" -d .ci-work
+          test -f .ci-work/callcenter-server/package.json
+          echo "Archive extraction passed."
+
+      - name: Install dependencies
+        working-directory: .ci-work/callcenter-server
+        run: |
+          set -euo pipefail
+          node -e "const p=require('./package.json'); console.log(JSON.stringify({name:p.name,version:p.version,engines:p.engines,scripts:p.scripts,dependencies:p.dependencies,devDependencies:p.devDependencies},null,2))"
+          npm install --no-audit --no-fund
+
+      - name: Run available checks
+        working-directory: .ci-work/callcenter-server
+        shell: bash
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const p = require('./package.json');
+          const scripts = p.scripts || {};
+          console.log('Available scripts:', Object.keys(scripts).join(', ') || '(none)');
+          if (scripts.test) {
+            require('child_process').execFileSync('npm', ['test'], {stdio:'inherit'});
+          } else {
+            console.log('No test script defined; skipping npm test.');
+          }
+          if (scripts.build) {
+            require('child_process').execFileSync('npm', ['run', 'build'], {stdio:'inherit'});
+          } else {
+            console.log('No build script defined; skipping npm run build.');
+          }
+          NODE
+
+      - name: Verify runtime entry points
+        working-directory: .ci-work/callcenter-server
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f app.cjs
+          node --check app.cjs
+          echo "Runtime entry point syntax check passed."
