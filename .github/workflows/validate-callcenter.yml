@@ -44,6 +44,7 @@ jobs:
           git add app/
           if ! git diff --cached --quiet; then
             git commit -m "Import call center server source from uploaded archive"
+            git pull --rebase origin main
             git push origin HEAD:main
           fi
 
