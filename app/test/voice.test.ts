@@ -92,7 +92,7 @@ test("HttpSttAdapter: octet and multipart modes, paths, errors", async () => {
 
 test("HttpTtsAdapter: default and custom bodies, errors", async () => {
   let got: any;
-  const s = await mock((_, b) => { got = JSON.parse(b.toString()); return new Response(wavEncode(tone(200, 16000, 0.1), 16000)); });
+  const s = await mock((_, b) => { got = JSON.parse(b.toString()); return new Response(new Uint8Array(wavEncode(tone(200, 16000, 0.1), 16000))); });
   try {
     const a = new HttpTtsAdapter({ url: s.url });
     assert.equal(wavDecode(await a.synthesize("سلام", "fa", "v1")).sampleRate, 16000);
