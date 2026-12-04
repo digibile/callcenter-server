@@ -93,3 +93,28 @@ jobs:
           test -f app.cjs
           node --check app.cjs
           echo "Runtime entry point syntax check passed."
+
+      - name: Smoke test HTTP service
+        working-directory: app
+        env:
+          HOST: 127.0.0.1
+          PORT: "18080"
+          DATABASE_FILE: ${{ runner.temp }}/callcenter-smoke.db
+        shell: bash
+        run: |
+          set -euo pipefail
+          node src/main.ts > "$RUNNER_TEMP/callcenter-smoke.log" 2>&1 &
+          pid=$!
+          cleanup() { kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; }
+          trap cleanup EXIT
+          ready=0
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18080/healthz >/dev/null 2>&1; then ready=1; break; fi
+            if ! kill -0 "$pid" 2>/dev/null; then cat "$RUNNER_TEMP/callcenter-smoke.log"; exit 1; fi
+            sleep 1
+          done
+          if [ "$ready" != 1 ]; then cat "$RUNNER_TEMP/callcenter-smoke.log"; exit 1; fi
+          curl -fsS http://127.0.0.1:18080/healthz
+          curl -fsS -o /dev/null http://127.0.0.1:18080/
+          echo "HTTP health and dashboard smoke tests passed."
+
