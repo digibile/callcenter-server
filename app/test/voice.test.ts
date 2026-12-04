@@ -65,7 +65,7 @@ async function mock(handler: (req: Request, body: Buffer) => Response | Promise<
   const srv = createServer(async (rq, rs) => {
     const chunks: Buffer[] = []; for await (const c of rq) chunks.push(c as Buffer);
     const body = Buffer.concat(chunks);
-    const r = await handler(new Request("http://x" + rq.url, { method: rq.method, headers: rq.headers as Record<string, string> }), body);
+    const r = await handler(new Request("http://x" + rq.url, { method: rq.method, headers: rq.headers as Record<string, string>, body: new Uint8Array(body).buffer }), body);
     rs.writeHead(r.status, Object.fromEntries(r.headers)); rs.end(Buffer.from(await r.arrayBuffer()));
   });
   await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
@@ -92,7 +92,7 @@ test("HttpSttAdapter: octet and multipart modes, paths, errors", async () => {
 
 test("HttpTtsAdapter: default and custom bodies, errors", async () => {
   let got: any;
-  const s = await mock((_, b) => { got = JSON.parse(b.toString()); return new Response(new Uint8Array(wavEncode(tone(200, 16000, 0.1), 16000)).buffer; });
+  const s = await mock((_, b) => { got = JSON.parse(b.toString()); return new Response(new Uint8Array(wavEncode(tone(200, 16000, 0.1), 16000)).buffer); });
   try {
     const a = new HttpTtsAdapter({ url: s.url });
     assert.equal(wavDecode(await a.synthesize("سلام", "fa", "v1")).sampleRate, 16000);
@@ -145,7 +145,7 @@ test("tools/gen-voices.ts writes every line, assigns voices by gender, builds th
   writeFileSync(join(dir, "s.csv"), csv);
   writeFileSync(join(dir, "v.json"), JSON.stringify({ female: ["F1"], male: ["M1"] }));
   const used: string[] = [];
-  const s = await mock((_, b) => { const j = JSON.parse(b.toString()); used.push(`${j.voice}:${j.language}`); return new Response(wavEncode(tone(200, 16000, 0.1), 16000)); });
+  const s = await mock((_, b) => { const j = JSON.parse(b.toString()); used.push(`${j.voice}:${j.language}`); return new Response(new Uint8Array(wavEncode(tone(200, 16000, 0.1), 16000)).buffer); });
   try {
     const r = await run("tools/gen-voices.ts", [join(dir, "s.csv"), join(dir, "out"), "--telephone"], { TTS_URL: s.url, VOICES_FILE: join(dir, "v.json") });
     assert.equal(r.status, 0, r.stderr + r.stdout);
