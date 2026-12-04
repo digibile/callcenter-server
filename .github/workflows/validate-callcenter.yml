@@ -53,6 +53,11 @@ jobs:
           const p = require('./package.json');
           const scripts = p.scripts || {};
           console.log('Available scripts:', Object.keys(scripts).join(', ') || '(none)');
+          if (scripts.typecheck) {
+            require('child_process').execFileSync('npm', ['run', 'typecheck'], {stdio:'inherit'});
+          } else {
+            console.log('No typecheck script defined; skipping typecheck.');
+          }
           if (scripts.test) {
             require('child_process').execFileSync('npm', ['test'], {stdio:'inherit'});
           } else {
