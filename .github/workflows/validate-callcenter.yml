@@ -6,12 +6,11 @@ on:
     paths:
       - "callcenter-server (1).zip"
       - ".github/workflows/validate-callcenter.yml"
-      - "ci-trigger.txt"
       - "app/**"
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   validate:
@@ -37,20 +36,8 @@ jobs:
           unzip -q "callcenter-server (1).zip" -d .ci-work
           test -f .ci-work/callcenter-server/package.json
           echo "Archive extraction passed."
-          if [ ! -f app/package.json ]; then
-            mkdir -p app
-            cp -a .ci-work/callcenter-server/. app/
-          else
-            echo "Using maintained app/ source; archive is retained as the original upload."
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add app/
-          if ! git diff --cached --quiet; then
-            git commit -m "Import call center server source from uploaded archive"
-            git pull --rebase origin main
-            git push origin HEAD:main
-          fi
+          test -f app/package.json
+          echo "Maintained source tree found in app/."
 
       - name: Install dependencies
         working-directory: app
