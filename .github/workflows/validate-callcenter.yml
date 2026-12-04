@@ -37,8 +37,12 @@ jobs:
           unzip -q "callcenter-server (1).zip" -d .ci-work
           test -f .ci-work/callcenter-server/package.json
           echo "Archive extraction passed."
-          mkdir -p app
-          cp -a .ci-work/callcenter-server/. app/
+          if [ ! -f app/package.json ]; then
+            mkdir -p app
+            cp -a .ci-work/callcenter-server/. app/
+          else
+            echo "Using maintained app/ source; archive is retained as the original upload."
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add app/
