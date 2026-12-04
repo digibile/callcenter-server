@@ -47,7 +47,7 @@ test("audio library: upload, versions, activate, validation, roles", async () =>
   try {
     a.addUser("sup", "supervisor"); a.addUser("op1", "operator");
     const sup = await a.as("sup"), op = await a.as("op1");
-    const up = (f: typeof sup, qs: string, body: Buffer) => f("/api/audio?" + qs, { method: "POST", body, headers: { "Content-Type": "application/octet-stream" } });
+    const up = (f: typeof sup, qs: string, body: Buffer) => f("/api/audio?" + qs, { method: "POST", body: new Uint8Array(body), headers: { "Content-Type": "application/octet-stream" } });
     assert.equal((await up(op, "title=W&category=greeting&language=fa", mp3())).status, 403);
     assert.equal((await up(sup, "title=Welcome&category=greeting&language=fa", Buffer.from("not audio at all, really"))).status, 415);
     assert.equal((await up(sup, "title=&category=greeting&language=fa", mp3())).status, 400);
