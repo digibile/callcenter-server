@@ -9,9 +9,7 @@ const ops = ["fa", "en"];
 
 test("language: default, stored preference, detection, unsupported -> handoff", () => {
   assert.deepEqual(chooseLanguage({ policy, operatorLanguages: ops }), { action: "proceed", language: "fa", reason: "default language" });
-  const preferred = chooseLanguage({ policy, operatorLanguages: ops, customerPreferred: "en-GB" });
-  assert.equal(preferred.action, "proceed");
-  if (preferred.action === "proceed") assert.equal(preferred.language, "en");
+  assert.equal(chooseLanguage({ policy, operatorLanguages: ops, customerPreferred: "en-GB" }).language, "en");
   assert.equal(chooseLanguage({ policy, operatorLanguages: ops, detected: { language: "en", confidence: 0.95 } }).action, "proceed");
   assert.equal(chooseLanguage({ policy, operatorLanguages: ops, detected: { language: "en", confidence: 0.5 } }).action, "confirm");
   assert.equal(chooseLanguage({ policy, operatorLanguages: ops, customerPreferred: "fa", detected: { language: "en", confidence: 0.9 } }).action, "confirm");

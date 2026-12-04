@@ -25,7 +25,7 @@ export class HttpSttAdapter implements SttAdapter {
     let url = c.url, body: BodyInit, headers = { ...(c.headers ?? {}) };
     if (c.mode === "multipart") {
       const fd = new FormData();
-      fd.append(c.fileField ?? "file", new Blob([new Uint8Array(audio).buffer], { type: "audio/wav" }), "audio.wav");
+      fd.append(c.fileField ?? "file", new Blob([audio], { type: "audio/wav" }), "audio.wav");
       for (const [k, v] of Object.entries(c.extraFields ?? {})) fd.append(k, v);
       if (lp) fd.append(lp, language);
       body = fd;
