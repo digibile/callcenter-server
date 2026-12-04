@@ -1,0 +1,22 @@
+# Copy to /etc/nginx/sites-available/callcenter, change server_name and certificate paths, then:
+#   ln -s /etc/nginx/sites-available/callcenter /etc/nginx/sites-enabled/ && nginx -t && systemctl reload nginx
+server {
+  listen 80;
+  server_name cc.example.ir;
+  return 301 https://$host$request_uri;
+}
+server {
+  listen 443 ssl;
+  server_name cc.example.ir;
+  ssl_certificate     /etc/ssl/cc/fullchain.pem;   # or the paths certbot prints
+  ssl_certificate_key /etc/ssl/cc/privkey.pem;
+  add_header Strict-Transport-Security "max-age=31536000" always;
+  client_max_body_size 11m;                        # audio uploads
+  location / {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $remote_addr; # overwritten on purpose, never appended
+    proxy_buffering off;                           # live call stream (SSE)
+    proxy_read_timeout 1h;
+  }
+}

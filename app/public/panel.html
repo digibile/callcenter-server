@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>پنل اپراتور</title>
+<style>
+:root{--bg:#f3f6fb;--s:#fff;--ink:#14213a;--mut:#5a6781;--line:#d9e1ee;--brand:#2457a4;--bi:#fff;--ok:#17734a;--okb:#e2f4ea;--wr:#8a5a00;--wb:#fff1d2;--er:#a32638;--eb:#fde6e9}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1626;--s:#16213a;--ink:#e8eefb;--mut:#9aa8c4;--line:#2a3a5c;--brand:#6c9bf0;--bi:#0e1626;--ok:#6fdca4;--okb:#10382a;--wr:#f3c56b;--wb:#3a2d0e;--er:#ff8c9b;--eb:#40131b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.8 Vazirmatn,Tahoma,sans-serif;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+main{max-width:1060px;margin:0 auto;padding:12px}
+h1{font-size:19px;margin:0}h2{font-size:16px;margin:0 0 8px}
+section{background:var(--s);border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}
+.muted{color:var(--mut);font-size:13px}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+.chip{display:inline-block;font-size:12px;padding:1px 9px;border-radius:99px;background:var(--wb);color:var(--wr);white-space:nowrap}
+.chip.ok{background:var(--okb);color:var(--ok)}.chip.er{background:var(--eb);color:var(--er)}
+dialog{background:var(--s);color:var(--ink);border:1px solid var(--line);border-radius:12px;max-width:92vw}dialog::backdrop{background:#0008}
+input,select,textarea{font:14px Vazirmatn,Tahoma,sans-serif;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px;max-width:100%}
+textarea{width:100%;min-height:80px}input.l{direction:ltr;text-align:left}
+button{font:600 13px Vazirmatn,Tahoma,sans-serif;border:1px solid var(--brand);background:var(--brand);color:var(--bi);border-radius:8px;padding:6px 12px;cursor:pointer}
+button.alt{background:transparent;color:var(--brand)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:10px}
+.sc{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:520px;font-size:13px}
+th,td{padding:6px 9px;border-bottom:1px solid var(--line);text-align:start;white-space:nowrap}td.l{direction:ltr;text-align:left}
+#popup{border:2px solid var(--brand);background:var(--s);border-radius:12px;padding:12px;margin:10px 0}
+.note{border-bottom:1px solid var(--line);padding:6px 0;font-size:13px}
+#login{max-width:380px;margin:18vh auto}[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+</style>
+</head>
+<body>
+<main id="login" hidden><section><h1>ورود به پنل اپراتور</h1>
+<div class="row"><input id="u" class="l" placeholder="نام کاربری" autocomplete="username" aria-label="نام کاربری"></div>
+<div class="row"><input id="p" class="l" type="password" placeholder="رمز عبور" autocomplete="current-password" aria-label="رمز عبور"><button id="go">ورود</button></div><p id="lerr" class="muted"></p></section></main>
+<main id="app" hidden>
+<section><div class="bar"><div><h1 id="who"></h1><span class="muted" id="ext"></span></div>
+<div class="row"><span id="live" class="chip">…</span><label class="muted">وضعیت من:
+<select id="pres" aria-label="وضعیت من"><option value="available">آماده</option><option value="busy">مشغول</option><option value="break">استراحت</option><option value="offline">آفلاین</option></select></label><button class="alt" id="pwb">تغییر رمز</button><button class="alt" id="out">خروج</button></div></div></section>
+
+<div id="popup" hidden><b>تماس ورودی</b> <span id="pNum" class="l"></span> <span id="pCust"></span>
+<div class="row"><button id="pOpen">باز کردن پرونده</button><button class="alt" id="pHide">بستن</button></div></div>
+
+<section id="ws" hidden><h2>پرونده تماس <span id="wsCall" class="muted"></span></h2>
+<div class="cols"><div><h2>مشتری</h2><div id="cust"></div></div>
+<div><h2>ثبت نتیجه تماس</h2>
+<div class="row"><select id="nOut" aria-label="نتیجه"><option value="resolved">حل شد</option><option value="needs_followup">نیازمند پیگیری</option><option value="transferred">منتقل شد</option><option value="no_answer">بی‌پاسخ</option><option value="wrong_number">شماره اشتباه</option><option value="other">سایر</option></select></div>
+<textarea id="nTxt" placeholder="یادداشت" aria-label="یادداشت"></textarea>
+<div class="row"><button id="nSave">ثبت</button><span id="nMsg" class="muted"></span></div><div id="notes"></div></div></div>
+<h2>سوابق مشتری</h2><div id="hist" class="muted">—</div></section>
+
+<section><h2>جست‌وجوی مشتری</h2><div class="row"><input id="q" placeholder="نام یا شماره (حداقل ۲ نویسه)" aria-label="جست‌وجوی مشتری"><button id="qGo">جست‌وجو</button></div><div id="qRes" class="muted"></div></section>
+<section><h2>تماس‌های اخیر</h2><div class="sc"><table><thead><tr><th>زمان</th><th>شماره</th><th>مشتری</th><th>جهت</th><th>نتیجه</th><th>اپراتور</th><th></th></tr></thead><tbody id="calls"></tbody></table></div><p id="noCalls" class="muted">هنوز تماسی ثبت نشده است.</p></section>
+<section><h2>وظایف پیگیری من</h2><div class="sc"><table><thead><tr><th>شماره</th><th>وضعیت</th><th>مسئول</th><th>عملیات</th></tr></thead><tbody id="tasks"></tbody></table></div><p id="noTasks" class="muted">وظیفه بازی نیست.</p><p id="dMsg" class="muted"></p></section>
+</main>
+<dialog id="pwd"><form method="dialog"><h2>تغییر رمز</h2>
+<div class="row"><input id="pwC" type="password" autocomplete="current-password" placeholder="رمز فعلی" aria-label="رمز فعلی"></div>
+<div class="row"><input id="pwN" type="password" autocomplete="new-password" placeholder="رمز جدید (حداقل ۱۰ نویسه)" aria-label="رمز جدید"></div>
+<div class="row"><button type="button" id="pwOk">ذخیره</button><button class="alt" value="cancel">لغو</button><span id="pwM" class="muted"></span></div></form></dialog>
+<script>
+const $=s=>document.querySelector(s);
+const OUT={answered:["پاسخ‌داده‌شده","ok"],missed:["ازدست‌رفته","er"],unanswered:["بی‌پاسخ","er"],in_progress:["در جریان",""]};
+const NO={resolved:"حل شد",needs_followup:"نیازمند پیگیری",transferred:"منتقل شد",no_answer:"بی‌پاسخ",wrong_number:"شماره اشتباه",other:"سایر"};
+let TOKEN=sessionStorage.getItem("cc-token")||"",ME=null,CUR={call:null,customer:null},CALLS=[];
+async function api(p,o={}){const r=await fetch(p,{...o,headers:{Authorization:"Bearer "+TOKEN,"Content-Type":"application/json",...(o.headers||{})}});
+if(r.status===401){logout();throw new Error("unauthorized")}return r}
+function logout(){TOKEN="";sessionStorage.removeItem("cc-token");$("#app").hidden=true;$("#login").hidden=false}
+function el(t,txt,cls){const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e}
+function cell(tr,v,cls){const td=el("td",v??"—",cls);tr.append(td);return td}
+function btn(label,fn,alt=true){const b=el("button",label,alt?"alt":"");b.style.marginInlineEnd="6px";b.onclick=fn;return b}
+const tm=d=>d?new Date(d).toLocaleString("fa-IR"):"—";
+$("#go").onclick=async()=>{const r=await fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:$("#u").value.trim(),password:$("#p").value})});
+if(r.ok){TOKEN=(await r.json()).token;sessionStorage.setItem("cc-token",TOKEN);$("#p").value="";boot()}else $("#lerr").textContent=r.status===429?"تلاش بیش از حد؛ کمی بعد دوباره امتحان کنید.":"نام کاربری یا رمز نادرست است."};
+$("#out").onclick=async()=>{try{await api("/api/logout",{method:"POST"})}catch(e){}logout()};
+$("#pres").onchange=()=>api("/api/me/presence",{method:"PUT",body:JSON.stringify({status:$("#pres").value})});
+
+async function loadCalls(){const {calls}=await(await api("/api/calls")).json();CALLS=calls;const tb=$("#calls");tb.innerHTML="";$("#noCalls").hidden=calls.length>0;
+for(const c of calls.slice(0,25)){const tr=el("tr");cell(tr,tm(c.startedAt));cell(tr,c.from,"l");cell(tr,c.customer);cell(tr,c.direction==="in"?"ورودی":c.direction==="out"?"خروجی":"—");
+const o=OUT[c.outcome],td=cell(tr,"");td.append(el("span",o[0],"chip "+o[1]));cell(tr,c.operator);
+cell(tr,"").append(btn("پرونده",()=>openCall(c)));tb.append(tr)}}
+async function loadTasks(){const {tasks}=await(await api("/api/tasks")).json();const mine=tasks.filter(t=>t.status==="open"&&(!t.assignedTo||t.assignedTo===ME.id));
+const tb=$("#tasks");tb.innerHTML="";$("#noTasks").hidden=mine.length>0;
+const L={open:"باز"};for(const t of mine){const tr=el("tr");cell(tr,t.customerNumber,"l");cell(tr,L[t.status]);cell(tr,t.assignedName||"بدون مسئول");const td=cell(tr,"");
+const act=(label,body)=>td.append(btn(label,async()=>{await api("/api/tasks/"+encodeURIComponent(t.callKey),{method:"POST",body:JSON.stringify(body)});loadTasks()}));
+if(!t.assignedTo)act("برمی‌دارم",{assignToMe:true});act("پیگیری شد",{status:"done"});act("پیگیری نشد",{status:"not_followed"});
+if(t.customerNumber)td.append(btn("تماس",()=>dial(t.customerNumber)));tb.append(tr)}}
+async function dial(num){const m=$("#dMsg");m.textContent="…";const r=await api("/api/click2dial",{method:"POST",body:JSON.stringify({to:num})});const j=await r.json();
+m.textContent=r.ok?"درخواست ارسال شد؛ تلفن نواتل شما زنگ می‌خورد.":j.error==="not_connected"?"API نواتل هنوز تنظیم نشده.":"ناموفق: "+(j.error||r.status)}
+
+async function openCall(c,cust){CUR.call=c;$("#ws").hidden=false;$("#wsCall").textContent=c.from+" · "+tm(c.startedAt);$("#nMsg").textContent="";$("#popup").hidden=true;
+let customer=cust||null;if(!customer&&c.from){const j=await(await api("/api/customers?q="+encodeURIComponent(c.from))).json();customer=j.customers[0]||null}
+renderCustomer(customer,c.from);loadNotes();$("#ws").scrollIntoView({behavior:"smooth"})}
+async function loadNotes(){const box=$("#notes");box.innerHTML="";if(!CUR.call)return;const {notes}=await(await api("/api/calls/"+encodeURIComponent(CUR.call.callKey)+"/notes")).json();
+for(const n of notes){const d=el("div",null,"note");d.append(el("b",n.userName+" · "+NO[n.outcome]+" · "),el("span",tm(n.at)),el("div",n.text));box.append(d)}}
+function renderCustomer(c,phone,msg){CUR.customer=c;const box=$("#cust");box.innerHTML="";
+const name=el("input");name.placeholder="نام مشتری";name.setAttribute("aria-label","نام مشتری");name.value=c?c.name:"";
+const note=el("textarea");note.placeholder="توضیحات مشتری";note.setAttribute("aria-label","توضیحات مشتری");note.value=c?c.note:"";
+const ph=el("input","",null);ph.className="l";ph.setAttribute("aria-label","شماره‌ها");ph.value=c?c.phones.join(", "):(phone||"");
+box.append(name,el("div",null),ph,note);const m=el("span","","muted"),row=el("div",null,"row");
+row.append(btn(c?"ذخیره":"ایجاد مشتری",async()=>{const body={name:name.value,note:note.value,phones:ph.value.split(/[,،\s]+/).filter(Boolean)};
+const r=c?await api("/api/customers/"+c.id,{method:"PUT",body:JSON.stringify(body)}):await api("/api/customers",{method:"POST",body:JSON.stringify(body)});const j=await r.json();
+if(!r.ok){m.textContent=r.status===409?"این شماره برای مشتری دیگری ثبت شده.":"نام و حداقل یک شماره معتبر لازم است.";return}
+renderCustomer(j.customer,phone,"ذخیره شد.")},false));
+if(c)for(const p of c.phones)row.append(btn("تماس با "+p,()=>dial(p)));if(msg)m.textContent=msg;row.append(m);box.append(row);
+const h=$("#hist");h.textContent=c?"…":"مشتری جدید؛ هنوز سابقه‌ای نیست.";if(c)loadHist(c.id)}
+async function loadHist(id){const j=await(await api("/api/customers/"+id)).json();const h=$("#hist");h.innerHTML="";
+h.append(el("div","تماس‌ها: "+j.calls.length.toLocaleString("fa-IR")+" · یادداشت‌ها: "+j.notes.length.toLocaleString("fa-IR")));
+for(const n of j.notes.slice(0,10)){const d=el("div",null,"note");d.append(el("b",n.userName+" · "+NO[n.outcome]+" · "),el("span",tm(n.at)),el("div",n.text));h.append(d)}}
+$("#nSave").onclick=async()=>{const m=$("#nMsg");if(!CUR.call){return}
+const r=await api("/api/calls/"+encodeURIComponent(CUR.call.callKey)+"/notes",{method:"POST",body:JSON.stringify({text:$("#nTxt").value,outcome:$("#nOut").value,customerId:CUR.customer?CUR.customer.id:undefined})});
+if(!r.ok){m.textContent="متن یادداشت لازم است.";return}m.textContent="ثبت شد.";$("#nTxt").value="";loadNotes();loadTasks();if(CUR.customer)loadHist(CUR.customer.id)};
+$("#qGo").onclick=async()=>{const box=$("#qRes");box.innerHTML="";const q=$("#q").value.trim();if(q.length<2){box.textContent="حداقل ۲ نویسه.";return}
+const {customers}=await(await api("/api/customers?q="+encodeURIComponent(q))).json();if(!customers.length){box.textContent="مشتری‌ای پیدا نشد.";return}
+for(const c of customers){const d=el("div",null,"row");d.append(el("b",c.name),el("span",c.phones.join("، "),"l"),btn("باز کردن",()=>{CUR.call=CUR.call||null;$("#ws").hidden=false;$("#wsCall").textContent="";renderCustomer(c,c.phones[0]);loadNotes()}));box.append(d)}};
+
+let POP=null;
+function popup(p){POP=p;$("#pNum").textContent=p.from||"ناشناس";$("#pCust").textContent=p.customer?"· "+p.customer.name:"· مشتری جدید";$("#popup").hidden=false}
+$("#pHide").onclick=()=>{$("#popup").hidden=true};
+$("#pOpen").onclick=async()=>{await loadCalls();const c=CALLS.find(x=>x.callKey===POP.callKey)||{callKey:POP.callKey,from:POP.from,startedAt:POP.at};openCall(c,POP.customer)};
+async function stream(){const L=$("#live");L.textContent="زنده: در حال اتصال";L.className="chip";
+try{const r=await api("/api/stream");L.textContent="زنده: وصل";L.className="chip ok";const rd=r.body.getReader(),dec=new TextDecoder();let buf="";
+for(;;){const {done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;
+while((i=buf.indexOf("\n\n"))>=0){const blk=buf.slice(0,i);buf=buf.slice(i+2);
+if(blk.startsWith("event: incoming")){try{popup(JSON.parse(blk.split("data: ")[1]))}catch(e){}loadCalls()}else if(blk.includes("data: changed")){loadCalls();loadTasks()}}}}catch(e){}
+L.textContent="زنده: قطع، تلاش مجدد";L.className="chip er";setTimeout(()=>TOKEN&&stream(),3000)}
+async function boot(){$("#login").hidden=true;
+try{const me=await(await api("/api/me")).json();ME=me.user;$("#who").textContent=ME.displayName;$("#ext").textContent=ME.extension?"داخلی "+ME.extension:"داخلی تعریف نشده؛ تماس خروجی ممکن نیست.";
+$("#app").hidden=false;if(me.presence)$("#pres").value=me.presence.status;else api("/api/me/presence",{method:"PUT",body:JSON.stringify({status:"available"})});
+await Promise.all([loadCalls(),loadTasks()]);stream()}catch(e){}}
+
+$("#pwb").onclick=()=>{$("#pwC").value=$("#pwN").value="";$("#pwM").textContent="";$("#pwd").showModal()};
+$("#pwOk").onclick=async()=>{const r=await api("/api/me/password",{method:"POST",body:JSON.stringify({current:$("#pwC").value,newPassword:$("#pwN").value})});
+if(r.ok){$("#pwd").close();alert("رمز تغییر کرد؛ دستگاه‌های دیگر خارج شدند.")}else $("#pwM").textContent=r.status===403?"رمز فعلی نادرست است.":"رمز جدید حداقل ۱۰ نویسه و متفاوت باشد."};
+setInterval(()=>{if(TOKEN&&ME&&!document.hidden){loadCalls().catch(()=>{});loadTasks().catch(()=>{})}},15000); // fallback if a proxy buffers the live stream
+setInterval(()=>{if(TOKEN&&!document.hidden&&!$("#app").hidden){loadCalls().catch(()=>{});loadTasks().catch(()=>{})}},15000); // fallback if a proxy buffers the live stream
+if(TOKEN)boot();else $("#login").hidden=false;
+</script>
+</body>
+</html>

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>راه‌اندازی اولیه</title>
+<style>
+:root{--bg:#f3f6fb;--s:#fff;--ink:#14213a;--mut:#5a6781;--line:#d9e1ee;--brand:#2457a4;--bi:#fff;--wr:#8a5a00;--wb:#fff1d2;--ok:#17734a;--okb:#e2f4ea}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1626;--s:#16213a;--ink:#e8eefb;--mut:#9aa8c4;--line:#2a3a5c;--brand:#6c9bf0;--bi:#0e1626;--wr:#f3c56b;--wb:#3a2d0e;--ok:#6fdca4;--okb:#10382a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.9 Vazirmatn,Tahoma,sans-serif;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+main{max-width:520px;margin:6vh auto;padding:12px}section{background:var(--s);border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0}
+h1{font-size:21px;margin:0 0 6px}.muted{color:var(--mut);font-size:13px}
+label{display:block;margin:10px 0 2px;font-weight:600;font-size:14px}
+input{width:100%;font:14px Vazirmatn,Tahoma,sans-serif;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:9px;direction:ltr;text-align:left}
+button{font:600 14px Vazirmatn,Tahoma,sans-serif;border:1px solid var(--brand);background:var(--brand);color:var(--bi);border-radius:8px;padding:8px 16px;cursor:pointer;margin-top:12px}
+button.alt{background:transparent;color:var(--brand)}
+.note{background:var(--wb);color:var(--wr);border-inline-start:4px solid var(--wr);padding:8px 12px;border-radius:8px;margin:10px 0;font-size:13.5px}
+.ok{background:var(--okb);color:var(--ok);border-radius:8px;padding:8px 12px}
+code{background:var(--bg);padding:2px 8px;border-radius:6px;direction:ltr;unicode-bidi:embed;word-break:break-all;display:inline-block}
+[hidden]{display:none!important}:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+<section id="form"><h1>راه‌اندازی اولیه مرکز تماس</h1>
+<p class="muted">این صفحه فقط یک بار، قبل از ساخت اولین مدیر، نمایش داده می‌شود.</p>
+<div class="note"><b>کد راه‌اندازی را از سرور بردارید.</b> این کد فقط در فایل <code>SETUP_TOKEN.txt</code> کنار پایگاه داده (پوشه <code>data</code>) و در لاگ برنامه هست؛ از طریق مرورگر یا اینترنت دیده نمی‌شود. در cPanel: «مدیریت فایل» (File Manager) ← پوشه برنامه ← <code>data/SETUP_TOKEN.txt</code>.</div>
+<label for="t">کد راه‌اندازی</label><input id="t" autocomplete="off" spellcheck="false">
+<label for="u">نام کاربری مدیر (۳ تا ۴۰ نویسه انگلیسی)</label><input id="u" value="admin" autocomplete="username">
+<label for="n">نام نمایشی</label><input id="n" style="direction:rtl;text-align:start" placeholder="مثلاً مدیرکل">
+<label for="p">رمز عبور (حداقل ۱۰ نویسه)</label><input id="p" type="password" autocomplete="new-password">
+<label for="p2">تکرار رمز</label><input id="p2" type="password" autocomplete="new-password">
+<button id="go">ساخت مدیر و پایان راه‌اندازی</button><p id="err" class="muted" role="alert"></p></section>
+<section id="done" hidden><h1>راه‌اندازی تمام شد</h1><div class="ok">مدیر ساخته شد. این اطلاعات را <b>همین حالا</b> ذخیره کنید:</div>
+<p>آدرس Webhook تماس برای نواتل:<br><code id="wurl"></code></p><p>کلید Webhook (هدر <code>ApiKey</code>):<br><code id="wkey"></code></p>
+<p class="muted">بعداً هم در داشبورد ← تنظیمات ← «اتصال به نواتل» (فقط مدیر) دیده و عوض می‌شود. توکن API نواتل را هم همان‌جا وارد می‌کنید.</p>
+<a href="/"><button type="button">ورود به داشبورد</button></a></section>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+$("#go").onclick=async()=>{const e=$("#err");e.textContent="";
+if($("#p").value!==$("#p2").value){e.textContent="رمز و تکرار آن یکی نیست.";return}
+const r=await fetch("/api/setup",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:$("#t").value.trim(),username:$("#u").value.trim(),displayName:$("#n").value,password:$("#p").value})});
+const j=await r.json().catch(()=>({}));
+if(r.ok){$("#form").hidden=true;$("#done").hidden=false;$("#wurl").textContent=location.origin+j.webhookPath;$("#wkey").textContent=j.webhookKey||"(از متغیر محیطی WEBHOOK_API_KEY گرفته می‌شود)";return}
+e.textContent=r.status===403?"کد راه‌اندازی درست نیست.":r.status===429?"تلاش بیش از حد؛ ۱۰ دقیقه بعد دوباره امتحان کنید.":r.status===409?"راه‌اندازی قبلاً انجام شده؛ وارد داشبورد شوید.":"نام کاربری (۳ تا ۴۰ نویسه انگلیسی) و رمز (حداقل ۱۰ نویسه) را بررسی کنید."};
+</script>
+</body>
+</html>

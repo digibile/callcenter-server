@@ -1,0 +1,55 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { NovatelClient, NovatelApiError, parseEpochSeconds } from "../src/client.ts";
+
+type Call = { url: string; init: RequestInit };
+function fake(responses: Array<Response | Error>) {
+  const calls: Call[] = [];
+  const f = (async (url: string, init: RequestInit) => {
+    calls.push({ url, init });
+    const r = responses.shift()!;
+    if (r instanceof Error) throw r;
+    return r;
+  }) as unknown as typeof fetch;
+  return { calls, f };
+}
+const mkClient = (f: typeof fetch) => new NovatelClient({ baseUrl: "https://matama-net.ir/", token: "TKN", tenant: "t1", fetchImpl: f, maxRetries: 2 });
+const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status });
+
+test("cdrLogs hits documented path with raw token", async () => {
+  const { calls, f } = fake([json({ ok: 1 })]);
+  await mkClient(f).cdrLogs({ from_date: "2024-06-10 00:00:00", to_date: "2024-06-11 00:00:00" }, 0);
+  assert.equal(calls[0].url, "https://matama-net.ir/cdr/api/v2/cdr/cdrLogs/t1/0");
+  assert.equal((calls[0].init.headers as Record<string, string>).Authorization, "TKN");
+});
+test("missed calls path has no /cdr prefix before api", async () => {
+  const { calls, f } = fake([json({ TotalCount: [], Data: [] })]);
+  await mkClient(f).missedCalls({ from_date: "a", to_date: "b" }, 20);
+  assert.equal(calls[0].url, "https://matama-net.ir/api/v1/cdr/canceled/noanswer/cumulative/20");
+});
+test("click2dial body", async () => {
+  const { calls, f } = fake([new Response("ok")]);
+  await mkClient(f).click2dial({ from: "101", to: "989301752648", admin: "982100000000" });
+  assert.equal(calls[0].url, "https://matama-net.ir/ipbx/api/v1/click2dial/dial");
+  assert.deepEqual(JSON.parse(calls[0].init.body as string), { from: "101", to: "989301752648", admin: "982100000000" });
+});
+test("retries 5xx then succeeds; no retry on 401", async () => {
+  const a = fake([json({}, 500), json({}, 503), json([{ x: 1 }])]);
+  assert.deepEqual(await mkClient(a.f).voicemailBoxes(), [{ x: 1 }]);
+  assert.equal(a.calls.length, 3);
+  const b = fake([json({}, 401), json({})]);
+  await assert.rejects(mkClient(b.f).voicemailBoxes(), (e: unknown) => e instanceof NovatelApiError && e.status === 401);
+  assert.equal(b.calls.length, 1);
+});
+test("gives up after maxRetries", async () => {
+  const { calls, f } = fake([json({}, 500), json({}, 500), json({}, 500)]);
+  await assert.rejects(mkClient(f).operatorStats({ from_date: "a", to_date: "b" }));
+  assert.equal(calls.length, 3);
+});
+test("recording path is encoded; epoch exponent parsed", async () => {
+  const { calls, f } = fake([new Response("mp3", { headers: { "content-type": "audio/mpeg" } })]);
+  const r = await mkClient(f).downloadRecording("89ef297c.mp3");
+  assert.equal(calls[0].url, "https://matama-net.ir/ipbx/api/v1/download/89ef297c.mp3");
+  assert.equal(r.contentType, "audio/mpeg");
+  assert.equal(parseEpochSeconds("1.780230272e+09"), 1780230272);
+});

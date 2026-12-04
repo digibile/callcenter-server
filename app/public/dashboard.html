@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>مرکز تماس هوشمند</title>
+<style>
+:root{--bg:#f3f6fb;--s:#fff;--ink:#14213a;--mut:#5a6781;--line:#d9e1ee;--brand:#2457a4;--bi:#fff;--ok:#17734a;--okb:#e2f4ea;--wr:#8a5a00;--wb:#fff1d2;--er:#a32638;--eb:#fde6e9}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1626;--s:#16213a;--ink:#e8eefb;--mut:#9aa8c4;--line:#2a3a5c;--brand:#6c9bf0;--bi:#0e1626;--ok:#6fdca4;--okb:#10382a;--wr:#f3c56b;--wb:#3a2d0e;--er:#ff8c9b;--eb:#40131b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.8 Vazirmatn,Tahoma,sans-serif;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+main{max-width:1060px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:6px 0}h2{font-size:17px;margin:0 0 8px}
+section{background:var(--s);border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0}
+.muted{color:var(--mut);font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.stat{border:1px solid var(--line);border-radius:10px;padding:8px 12px}.stat b{display:block;font-size:22px}
+.chip{display:inline-block;font-size:12px;padding:1px 9px;border-radius:99px;background:var(--wb);color:var(--wr);white-space:nowrap}
+.chip.ok{background:var(--okb);color:var(--ok)}.chip.er{background:var(--eb);color:var(--er)}
+textarea{font:14px Vazirmatn,Tahoma,sans-serif;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px;width:100%;min-height:70px}
+dialog{background:var(--s);color:var(--ink);border:1px solid var(--line);border-radius:12px;max-width:92vw}dialog::backdrop{background:#0008}
+input,select{font:14px Vazirmatn,Tahoma,sans-serif;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px;max-width:100%}
+input.l{direction:ltr;text-align:left}
+button{font:600 13px Vazirmatn,Tahoma,sans-serif;border:1px solid var(--brand);background:var(--brand);color:var(--bi);border-radius:8px;padding:6px 12px;cursor:pointer}
+button.alt{background:transparent;color:var(--brand)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.bars{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--line)}.bars i{display:block;height:100%}.dayrow{display:grid;grid-template-columns:90px 1fr 120px;gap:8px;align-items:center;font-size:13px;margin:4px 0}
+.sc{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:680px;font-size:13px}
+th,td{padding:6px 9px;border-bottom:1px solid var(--line);text-align:start;white-space:nowrap}td.l{direction:ltr;text-align:left}
+#login{max-width:380px;margin:20vh auto}
+[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+</style>
+</head>
+<body>
+<main id="login" hidden>
+<section><h1>ورود</h1><p class="muted">با نام کاربری و رمز خود وارد شوید.</p>
+<div class="row"><input id="u" class="l" placeholder="نام کاربری" autocomplete="username" aria-label="نام کاربری"></div>
+<div class="row"><input id="p" class="l" type="password" placeholder="رمز عبور" autocomplete="current-password" aria-label="رمز عبور"><button id="go">ورود</button></div><p id="lerr" class="muted"></p></section>
+</main>
+<main id="app" hidden>
+<div class="row" style="justify-content:space-between"><h1>مرکز تماس هوشمند</h1><div class="row"><span id="who" class="muted"></span><a href="/panel" class="muted">پنل اپراتور</a><button class="alt" id="pwb">تغییر رمز</button><button class="alt" id="out">خروج</button></div></div>
+<section><div class="row"><span id="stNov" class="chip">…</span><span id="stHook" class="chip">…</span><span id="stLive" class="chip">…</span><span class="muted" id="stInfo"></span></div>
+<p class="muted" id="stStore"></p></section>
+<section><h2>آمار از رویدادهای دریافتی</h2><div class="grid">
+<div class="stat"><span class="muted">کل تماس‌ها</span><b id="nAll">—</b></div>
+<div class="stat"><span class="muted">پاسخ‌داده‌شده</span><b id="nAns">—</b></div>
+<div class="stat"><span class="muted">بی‌پاسخ</span><b id="nMiss">—</b></div>
+<div class="stat"><span class="muted">میانگین انتظار (ثانیه)</span><b id="nWait">—</b></div>
+<div class="stat"><span class="muted">میانگین مکالمه (ثانیه)</span><b id="nTalk">—</b></div></div></section>
+<section><h2>تماس‌ها</h2><div class="sc"><table><thead><tr><th>شروع</th><th>مبدأ</th><th>مقصد</th><th>جهت</th><th>مشتری</th><th>اپراتور</th><th>نتیجه</th><th>انتظار</th><th>مکالمه</th><th>ضبط</th></tr></thead><tbody id="calls"></tbody></table></div><p id="noCalls" class="muted">هنوز رویدادی از نواتل نرسیده است.</p><audio id="aud" controls hidden></audio></section>
+<section><h2>وظایف پیگیری (تماس‌های بی‌پاسخ ورودی)</h2><div class="sc"><table><thead><tr><th>شماره مشتری</th><th>خط</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody id="tasks"></tbody></table></div><p id="noTasks" class="muted">وظیفه‌ای نیست.</p></section>
+<section><h2>تماس‌های ازدست‌رفته امروز (API نواتل)</h2><div class="row"><button id="bMiss" class="alt">دریافت</button><span id="mMsg" class="muted"></span></div><div class="sc"><table id="mT" hidden><thead><tr><th>شماره</th><th>خط</th><th>صف</th><th>علت</th><th>زمان</th></tr></thead><tbody></tbody></table></div></section>
+<section><h2>شماره‌گیری</h2><div class="row"><input id="dFrom" class="l" placeholder="شماره اپراتور" aria-label="شماره اپراتور"><input id="dTo" class="l" placeholder="شماره مشتری" aria-label="شماره مشتری"><button id="bDial">برقراری تماس</button><span id="dMsg" class="muted"></span></div></section>
+<section><h2>دانش و پاسخ‌های تأییدشده</h2>
+<p class="muted">اپراتور هوش مصنوعی فقط از پاسخ‌های «تأییدشده» استفاده می‌کند. ویرایش پاسخ تأییدشده آن را به پیش‌نویس برمی‌گرداند و تأیید دوباره لازم است.</p>
+<div class="row"><input id="kI" class="l" list="kIL" placeholder="موضوع (مثلاً services)" aria-label="موضوع پاسخ"><datalist id="kIL"><option value="general"><option value="services"><option value="followup"><option value="support"></datalist>
+<select id="kL" aria-label="زبان پاسخ"><option value="fa">فارسی</option><option value="en">English</option></select></div>
+<textarea id="kT" placeholder="متن پاسخ رسمی سازمان" aria-label="متن پاسخ"></textarea>
+<div class="row"><button id="kSave">افزودن پیش‌نویس</button><button id="kCancel" class="alt" hidden>لغو ویرایش</button><span id="kMsg" class="muted"></span></div>
+<div class="sc"><table><thead><tr><th>موضوع</th><th>زبان</th><th>متن</th><th>نسخه</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody id="kb"></tbody></table></div><p id="noKb" class="muted">هنوز پاسخی تعریف نشده است.</p>
+<div class="row"><b class="muted">آزمایش تصمیم AI:</b><input id="tI" class="l" placeholder="موضوع" aria-label="موضوع آزمایش"><select id="tL" aria-label="زبان آزمایش"><option value="fa">فارسی</option><option value="en">English</option></select><input id="tC" class="l" type="number" min="0" max="1" step="0.1" value="0.9" aria-label="اطمینان" style="width:90px"><button id="tGo" class="alt">بررسی</button><span id="tOut"></span></div></section>
+<section><h2>کتابخانه صوتی</h2>
+<p class="muted">فقط MP3 و WAV پذیرفته می‌شود (حداکثر ۱۰ مگابایت). اینکه نواتل کدام قالب را در تماس پخش می‌کند هنوز مشخص نشده است.</p>
+<div class="row"><input id="aF" type="file" accept=".mp3,.wav,audio/mpeg,audio/wav" aria-label="فایل صوتی"><input id="aT" placeholder="عنوان" aria-label="عنوان"><select id="aC" aria-label="دسته"></select><select id="aL" aria-label="زبان فایل"><option value="fa">فارسی</option><option value="en">English</option></select><button id="aUp">بارگذاری</button><span id="aMsg" class="muted"></span></div>
+<div class="sc"><table><thead><tr><th>عنوان</th><th>دسته</th><th>زبان</th><th>نسخه</th><th>حجم</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody id="aud2"></tbody></table></div><p id="noAud" class="muted">هنوز فایلی بارگذاری نشده است.</p><audio id="aud3" controls hidden></audio><input id="aRep" type="file" accept=".mp3,.wav" hidden></section>
+<section><h2>گزارش عملکرد</h2>
+<div class="row"><label class="muted">از <input id="rF" type="date"></label><label class="muted">تا <input id="rT" type="date"></label>
+<select id="rO" aria-label="اپراتور"><option value="">همه اپراتورها</option></select>
+<select id="rD" aria-label="جهت"><option value="">ورودی و خروجی</option><option value="in">ورودی</option><option value="out">خروجی</option></select>
+<select id="rS" aria-label="نتیجه"><option value="">همه نتیجه‌ها</option><option value="answered">پاسخ‌داده‌شده</option><option value="missed">ازدست‌رفته</option><option value="unanswered">بی‌پاسخ</option></select>
+<button id="rGo">نمایش</button><button id="rCsv" class="alt">دانلود CSV</button><span id="rMsg" class="muted"></span></div>
+<div class="grid" id="rStats"></div>
+<div class="sc"><table><thead><tr><th>اپراتور</th><th>داخلی</th><th>تماس</th><th>پاسخ</th><th>بی‌پاسخ</th><th>میانگین مکالمه (ثانیه)</th></tr></thead><tbody id="rOp"></tbody></table></div>
+<div id="rDay" style="margin-top:10px"></div><p id="rFu" class="muted"></p>
+<p class="muted">میانگین انتظار فقط روی تماس‌های پاسخ‌داده‌شده حساب می‌شود؛ زمان انتظار تماس‌های بی‌پاسخ جدا نشان داده می‌شود. اپراتور هر تماس از روی داخلی او تعیین می‌شود (فرض مستندات؛ پس از تماس آزمایشی تأیید شود).</p></section>
+<section><h2>تیم و حضور</h2><div id="team" class="row"></div></section>
+<section><h2>کاربران و نقش‌ها</h2>
+<div class="row"><input id="nU" class="l" placeholder="نام کاربری" aria-label="نام کاربری جدید"><input id="nN" placeholder="نام نمایشی" aria-label="نام نمایشی"><select id="nR" aria-label="نقش"></select><input id="nE" class="l" placeholder="داخلی نواتل" style="width:110px" aria-label="داخلی"><input id="nP" class="l" type="password" placeholder="رمز (حداقل ۱۰ نویسه)" aria-label="رمز"><button id="uAdd">افزودن کاربر</button><span id="uMsg" class="muted"></span></div>
+<div class="sc"><table><thead><tr><th>کاربری</th><th>نام</th><th>نقش</th><th>داخلی</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody id="users"></tbody></table></div>
+<p class="muted">داخلی نواتل هر اپراتور برای شماره‌گیری از طرف او و نمایش خودکار پرونده هنگام زنگ خوردن استفاده می‌شود.</p></section>
+<section><h2>تنظیمات</h2>
+<h2 style="font-size:15px">ساعات کاری <span id="hStat" class="chip"></span></h2>
+<div class="row"><label class="muted">منطقه زمانی <input id="hTz" class="l" value="Asia/Tehran" style="width:160px" aria-label="منطقه زمانی"></label></div>
+<div id="hDays"></div>
+<div class="row"><button id="hSave">ذخیره ساعات کاری</button><span id="hMsg" class="muted"></span></div>
+<p class="muted">روزها و ساعت‌های کاری را سازمان تعیین می‌کند و پیش‌فرضی فرض نمی‌شود. تا تعریف نشود، هیچ تماسی «خارج از ساعات کاری» حساب نمی‌شود.</p>
+<h2 style="font-size:15px;margin-top:14px">قواعد مسیریابی <span id="rrStat" class="chip"></span></h2>
+<div class="sc"><table><thead><tr><th>شناسه</th><th>اولویت</th><th>شرط</th><th>اقدام</th></tr></thead><tbody id="rrT"></tbody></table></div>
+<textarea id="rrJ" class="l" style="direction:ltr;text-align:left;min-height:140px" spellcheck="false" aria-label="قواعد مسیریابی (JSON)"></textarea>
+<div class="row"><button id="rrSave">ذخیره قواعد</button><button id="rrReset" class="alt">بازگشت به پیش‌فرض</button><span id="rrMsg" class="muted"></span></div>
+<div class="row"><b class="muted">آزمایش مسیریابی:</b><select id="tsI" aria-label="موضوع"><option value="">نامشخص</option><option value="general">عمومی</option><option value="services">خدمات</option><option value="followup">پیگیری</option><option value="support">پشتیبانی</option><option value="complaint">شکایت</option></select>
+<label class="muted"><input type="checkbox" id="tsH">درخواست انسان</label><label class="muted"><input type="checkbox" id="tsA" checked>AI در دسترس</label>
+<input id="tsC" class="l" type="number" min="0" max="1" step="0.1" placeholder="اطمینان AI" style="width:110px" aria-label="اطمینان AI"><input id="tsT" type="datetime-local" aria-label="زمان"><button id="tsGo" class="alt">بررسی</button></div><p id="tsOut" class="muted"></p>
+<div id="cnBox"><h2 style="font-size:15px;margin-top:14px">اتصال به نواتل <span id="cnStat" class="chip"></span></h2>
+<div id="cnEnv" class="muted" hidden>این مقدارها از متغیرهای محیطی سرور آمده و از اینجا قابل تغییر نیست.</div>
+<div class="row"><label class="muted">آدرس API <input id="cnU" class="l" style="width:230px" aria-label="آدرس API"></label><label class="muted">tenant <input id="cnT" class="l" style="width:130px" aria-label="tenant"></label><label class="muted">شماره ادمین مرکز تلفن <input id="cnP" class="l" style="width:160px" aria-label="شماره ادمین مرکز تلفن"></label></div>
+<div class="row"><label class="muted">توکن API <input id="cnK" class="l" type="password" autocomplete="off" style="width:280px" aria-label="توکن API"></label><button id="cnSave">ذخیره</button><button id="cnTest" class="alt">آزمایش اتصال</button><span id="cnMsg" class="muted"></span></div>
+<div class="row"><span class="muted">آدرس Webhook برای نواتل: <code id="whU"></code></span></div>
+<div class="row"><span class="muted">کلید Webhook (هدر ApiKey): <code id="whK"></code></span><button id="whCopy" class="alt">کپی کلید</button><button id="whRot" class="alt">ساخت کلید جدید</button></div>
+<p class="muted">توکن API را نواتل به شما می‌دهد و پس از ذخیره دیگر نمایش داده نمی‌شود. با «ساخت کلید جدید»، کلید قبلی فوراً از کار می‌افتد و باید در نواتل هم عوض شود.</p></div>
+<h2 style="font-size:15px;margin-top:14px">نگهداری و حذف داده</h2>
+<div class="row"><label class="muted">نگهداری رویدادها (روز) <input id="rtE" class="l" type="number" min="30" max="3650" style="width:100px" aria-label="روز نگهداری رویدادها"></label><label class="muted">نگهداری گزارش فعالیت (روز) <input id="rtA" class="l" type="number" min="90" max="3650" style="width:100px" aria-label="روز نگهداری گزارش فعالیت"></label><button id="rtSave">ذخیره</button><button id="rtPurge" class="alt">پاک‌سازی اکنون</button><span id="rtMsg" class="muted"></span></div>
+<p class="muted">خالی‌گذاشتن یعنی حذف خودکار نشود. پاک‌سازی خودکار روزی یک بار اجرا می‌شود. مشتریان و یادداشت‌ها حذف نمی‌شوند.</p></section>
+<section><h2>گزارش فعالیت‌ها</h2><div class="row"><button id="auGo" class="alt">تازه‌سازی</button></div><div class="sc"><table><thead><tr><th>زمان</th><th>رویداد</th><th>جزئیات</th></tr></thead><tbody id="auT"></tbody></table></div></section>
+<section><h2>شبیه‌ساز گفتگوی اپراتور هوشمند</h2>
+<p class="muted">این یک شبیه‌ساز است، نه اپراتور واقعی: شما نقش تشخیص گفتار و تشخیص موضوع را بازی می‌کنید و موتور گفتگو (با دانش تأییدشده و سیاست زبان واقعی) واکنش نشان می‌دهد.</p>
+<div class="row"><select id="smO" aria-label="اپراتور"></select><select id="smL" aria-label="زبان ثبت‌شده مشتری"><option value="">بدون زبان ثبت‌شده</option><option value="fa">فارسی</option><option value="en">English</option></select><button id="smStart">شروع تماس آزمایشی</button></div>
+<div id="smTurn" hidden>
+<div class="row"><input id="smT" placeholder="آنچه مشتری گفت" aria-label="متن گفته مشتری" style="min-width:240px"><input id="smI" class="l" list="smIL" placeholder="موضوع تشخیص‌داده‌شده" aria-label="موضوع تشخیص‌داده‌شده"><datalist id="smIL"><option value="services"><option value="followup"><option value="support"><option value="credit"></datalist>
+<input id="smC" class="l" type="number" min="0" max="1" step="0.1" value="0.9" style="width:90px" aria-label="اطمینان موضوع"></div>
+<div class="row"><label class="muted"><input type="checkbox" id="smH">مشتری انسان خواست</label>
+<select id="smD" aria-label="زبان تشخیص‌داده‌شده"><option value="">زبان: بدون تشخیص</option><option value="fa">زبان: فارسی</option><option value="en">زبان: انگلیسی</option><option value="ru">زبان: روسی</option></select>
+<input id="smDC" class="l" type="number" min="0" max="1" step="0.1" value="0.9" style="width:90px" aria-label="اطمینان زبان">
+<select id="smY" aria-label="پاسخ به پرسش تأیید زبان"><option value="">پاسخ تأیید زبان: —</option><option value="yes">بله</option><option value="no">خیر</option></select>
+<button id="smSend">ارسال</button></div></div>
+<div id="smLog" style="margin-top:8px"></div><p id="smSum" class="muted"></p></section>
+<section><h2>اپراتورهای هوش مصنوعی</h2><div class="sc"><table><thead><tr><th>#</th><th>نام</th><th>صدا</th><th>نقش</th><th>زبان‌ها</th><th>وضعیت</th></tr></thead><tbody id="ops"></tbody></table></div></section>
+</main>
+<dialog id="pwd"><form method="dialog"><h2>تغییر رمز</h2>
+<div class="row"><input id="pwC" type="password" autocomplete="current-password" placeholder="رمز فعلی" aria-label="رمز فعلی"></div>
+<div class="row"><input id="pwN" type="password" autocomplete="new-password" placeholder="رمز جدید (حداقل ۱۰ نویسه)" aria-label="رمز جدید"></div>
+<div class="row"><button type="button" id="pwOk">ذخیره</button><button class="alt" value="cancel">لغو</button><span id="pwM" class="muted"></span></div></form></dialog>
+<script>
+const $=s=>document.querySelector(s);
+const ROLE={general:"عمومی",services:"خدمات",followup:"پیگیری",support:"پشتیبانی"};
+const OUT={answered:["پاسخ‌داده‌شده","ok"],missed:["ازدست‌رفته","er"],unanswered:["بی‌پاسخ","er"],in_progress:["در جریان",""]};
+let TOKEN=sessionStorage.getItem("cc-token")||"";
+async function api(p,o={}){const r=await fetch(p,{...o,headers:{Authorization:"Bearer "+TOKEN,"Content-Type":"application/json",...(o.headers||{})}});
+if(r.status===401){logout();throw new Error("unauthorized")}return r}
+function logout(){TOKEN="";sessionStorage.removeItem("cc-token");$("#app").hidden=true;$("#login").hidden=false}
+function cell(tr,v,cls){const td=document.createElement("td");if(cls)td.className=cls;td.textContent=v??"—";tr.append(td);return td}
+function chip(el,t,c){el.textContent=t;el.className="chip "+c}
+const tm=d=>d?new Date(d).toLocaleString("fa-IR"):"—";
+const sec=n=>n==null?"—":n.toLocaleString("fa-IR");
+async function loadStatus(){const s=await(await api("/api/status")).json();
+chip($("#stNov"),s.novatelConfigured?"API نواتل: تنظیم شده":"API نواتل: هنوز متصل نشده",s.novatelConfigured?"ok":"");
+chip($("#stHook"),s.webhookEvents?"Webhook: "+s.webhookEvents.toLocaleString("fa-IR")+" رویداد":"Webhook: هنوز رویدادی نرسیده",s.webhookEvents?"ok":"");
+$("#stStore").textContent=s.storage==="sqlite"?"ذخیره‌سازی: دائمی (SQLite)؛ با راه‌اندازی دوباره از بین نمی‌رود.":"ذخیره‌سازی: فقط حافظه؛ با راه‌اندازی دوباره پاک می‌شود.";
+$("#stInfo").textContent=s.lastEventAt?"آخرین رویداد: "+tm(s.lastEventAt):""}
+async function loadCalls(){const {calls}=await(await api("/api/calls")).json();const tb=$("#calls");tb.innerHTML="";
+$("#noCalls").hidden=calls.length>0;
+let ans=0,miss=0,w=[],t=[];
+for(const c of calls){const tr=document.createElement("tr");
+cell(tr,tm(c.startedAt));cell(tr,c.from,"l");cell(tr,c.to,"l");cell(tr,c.direction==="in"?"ورودی":c.direction==="out"?"خروجی":"—");cell(tr,c.customer);cell(tr,c.operator);
+const o=OUT[c.outcome];const td=cell(tr,"");const ch=document.createElement("span");ch.className="chip "+o[1];ch.textContent=o[0];td.append(ch);
+cell(tr,sec(c.waitSeconds));cell(tr,sec(c.talkSeconds));
+const rt=cell(tr,"");if(c.recFile&&can("recordings.listen")){const b=document.createElement("button");b.className="alt";b.textContent="پخش";b.onclick=()=>play(c.recFile);rt.append(b)}else rt.textContent="—";
+tb.append(tr);
+if(c.outcome==="answered")ans++;if(c.outcome==="missed"||c.outcome==="unanswered")miss++;
+if(c.waitSeconds!=null)w.push(c.waitSeconds);if(c.talkSeconds!=null)t.push(c.talkSeconds)}
+const avg=a=>a.length?Math.round(a.reduce((x,y)=>x+y,0)/a.length).toLocaleString("fa-IR"):"—";
+$("#nAll").textContent=calls.length?calls.length.toLocaleString("fa-IR"):"—";$("#nAns").textContent=calls.length?ans.toLocaleString("fa-IR"):"—";
+$("#nMiss").textContent=calls.length?miss.toLocaleString("fa-IR"):"—";$("#nWait").textContent=avg(w);$("#nTalk").textContent=avg(t)}
+async function play(rec){const r=await api("/api/recordings/"+encodeURIComponent(rec));
+if(!r.ok){alert("دریافت ضبط ممکن نشد ("+r.status+")");return}
+const a=$("#aud");a.src=URL.createObjectURL(await r.blob());a.hidden=false;a.play()}
+async function loadTasks(){const {tasks}=await(await api("/api/tasks")).json();const tb=$("#tasks");tb.innerHTML="";$("#noTasks").hidden=tasks.length>0;
+const L={open:"باز",done:"پیگیری شد",not_followed:"پیگیری نشد"};
+for(const t of tasks){const tr=document.createElement("tr");cell(tr,t.customerNumber,"l");cell(tr,t.lineNumber,"l");cell(tr,L[t.status]+(t.assignedName?" · "+t.assignedName:""));
+const td=cell(tr,"");for(const [k,v] of [["done","پیگیری شد"],["not_followed","پیگیری نشد"],["open","بازگشایی"]]){if(k===t.status||!can("tasks.manage"))continue;
+const b=document.createElement("button");b.className="alt";b.textContent=v;b.style.marginInlineEnd="6px";
+b.onclick=async()=>{await api("/api/tasks/"+encodeURIComponent(t.callKey),{method:"POST",body:JSON.stringify({status:k})});loadTasks()};td.append(b)}
+tb.append(tr)}}
+async function loadOps(){const {operators}=await(await api("/api/operators")).json();const tb=$("#ops");tb.innerHTML="";
+operators.forEach((o,i)=>{const tr=document.createElement("tr");cell(tr,(i+1).toLocaleString("fa-IR"));cell(tr,o.displayName.fa);cell(tr,o.voiceGender==="female"?"خانم":"آقا");
+cell(tr,ROLE[o.role]);cell(tr,o.languages.join(", "),"l");cell(tr,o.status==="draft"?"پیش‌نویس، متصل نشده":o.status);tb.append(tr)})}
+$("#bMiss").onclick=async()=>{const m=$("#mMsg");m.textContent="…";const r=await api("/api/missed");const j=await r.json();
+if(!r.ok){m.textContent=j.error==="not_connected"?"API نواتل هنوز تنظیم نشده (توکن لازم است).":"خطا از نواتل ("+(j.status||r.status)+")";return}
+m.textContent=(j.TotalCount?.[0]?.Count??0).toLocaleString("fa-IR")+" مورد";const tb=$("#mT tbody");tb.innerHTML="";$("#mT").hidden=false;
+for(const d of j.Data||[]){const tr=document.createElement("tr");cell(tr,d.caller,"l");cell(tr,d.didNumber,"l");cell(tr,d.queueName);cell(tr,(d.disconnectionCause||[]).join(", "),"l");cell(tr,d.setup_time?new Date(d.setup_time*1000).toLocaleString("fa-IR"):"—");tb.append(tr)}};
+$("#bDial").onclick=async()=>{const m=$("#dMsg");m.textContent="…";const r=await api("/api/click2dial",{method:"POST",body:JSON.stringify({from:$("#dFrom").value.trim(),to:$("#dTo").value.trim()})});const j=await r.json();
+m.textContent=r.ok?"درخواست ارسال شد.":j.error==="not_connected"?"API نواتل یا شماره ادمین هنوز تنظیم نشده.":"خطا: "+(j.error||r.status)};
+async function refresh(){await Promise.all([loadStatus(),loadCalls(),loadTasks(),loadPresence()])}
+async function stream(){chip($("#stLive"),"زنده: در حال اتصال","");
+try{const r=await api("/api/stream");chip($("#stLive"),"زنده: وصل","ok");const rd=r.body.getReader(),dec=new TextDecoder();let buf="";
+for(;;){const {done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});if(buf.includes("data: changed")){buf="";refresh()}else if(buf.length>4096)buf=buf.slice(-512)}}catch(e){}
+chip($("#stLive"),"زنده: قطع، تلاش مجدد","er");setTimeout(()=>TOKEN&&stream(),3000)}
+async function start(){$("#login").hidden=true;
+try{const me=await(await api("/api/me")).json();if(me.user.role==="operator"){location.href="/panel";return}
+PERMS=me.permissions;$("#who").textContent=me.user.displayName+" ("+RL[me.user.role]+")";$("#app").hidden=false;
+const need={"دانش و پاسخ‌های تأییدشده":"kb.view","کتابخانه صوتی":"audio.view","اپراتورهای هوش مصنوعی":"operators.view","شماره‌گیری":"click2dial","کاربران و نقش‌ها":"users.manage","تیم و حضور":"operators.view","گزارش عملکرد":"reports.view","تنظیمات":"settings.view","شبیه‌ساز گفتگوی اپراتور هوشمند":"ai.decide","گزارش فعالیت‌ها":"audit.view"};
+
+document.querySelectorAll("#app section").forEach(s=>{const h=s.querySelector("h2");if(h&&need[h.textContent]&&!can(need[h.textContent]))s.hidden=true});
+await Promise.all([refresh(),loadOps(),loadKb(),loadAudio(),...(can("users.manage")?[loadUsers()]:[]),...(can("reports.view")?[fillReportOps(),loadReport()]:[]),...(can("settings.view")?[loadSettings()]:[]),...(can("settings.manage")?[loadConn()]:[]),...(can("audit.view")?[loadAudit()]:[]),...(can("ai.decide")?[fillSim()]:[])]);stream()}catch(e){}}
+$("#go").onclick=async()=>{const r=await fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:$("#u").value.trim(),password:$("#p").value})});
+if(r.ok){const j=await r.json();TOKEN=j.token;sessionStorage.setItem("cc-token",TOKEN);$("#p").value="";start()}else $("#lerr").textContent=r.status===429?"تلاش بیش از حد؛ کمی بعد دوباره امتحان کنید.":"نام کاربری یا رمز نادرست است."};
+$("#out").onclick=async()=>{try{await api("/api/logout",{method:"POST"})}catch(e){}logout()};
+
+const CAT={greeting:"خوشامدگویی",org_intro:"معرفی سازمان",services_intro:"معرفی خدمات",loan_terms:"شرایط تسهیلات",required_documents:"مدارک موردنیاز",faq:"پاسخ به سؤالات پرتکرار",announcement:"اطلاع‌رسانی",hold:"انتظار تماس",closing:"پایان مکالمه",out_of_hours:"خارج از ساعات کاری",campaign:"پیام‌های اختصاصی کمپین‌ها"};
+const KS={draft:["پیش‌نویس",""],approved:["تأییدشده","ok"],retired:["بازنشسته","er"]};
+let EDIT=null;
+function btn(label,fn){const b=document.createElement("button");b.className="alt";b.textContent=label;b.style.marginInlineEnd="6px";b.onclick=fn;return b}
+function resetKb(){EDIT=null;$("#kT").value="";$("#kI").disabled=false;$("#kL").disabled=false;$("#kSave").textContent="افزودن پیش‌نویس";$("#kCancel").hidden=true}
+async function loadKb(){const {entries}=await(await api("/api/kb")).json();const tb=$("#kb");tb.innerHTML="";$("#noKb").hidden=entries.length>0;
+for(const e of entries){const tr=document.createElement("tr");cell(tr,e.intent,"l");cell(tr,e.language,"l");const t=cell(tr,e.text);t.style.whiteSpace="normal";t.style.minWidth="240px";cell(tr,e.version.toLocaleString("fa-IR"));
+const s=cell(tr,"");const c=document.createElement("span");c.className="chip "+KS[e.status][1];c.textContent=KS[e.status][0];s.append(c);
+const ac=cell(tr,"");
+ac.append(btn("ویرایش",()=>{EDIT=e.id;$("#kT").value=e.text;$("#kI").value=e.intent;$("#kL").value=e.language;$("#kI").disabled=true;$("#kL").disabled=true;$("#kSave").textContent="ذخیره ویرایش";$("#kCancel").hidden=false;$("#kT").focus()}));
+if(e.status==="draft")ac.append(btn("تأیید",async()=>{await api("/api/kb/"+e.id+"/approve",{method:"POST"});loadKb()}));
+if(e.status!=="retired")ac.append(btn("بازنشسته‌کردن",async()=>{await api("/api/kb/"+e.id+"/retire",{method:"POST"});loadKb()}));
+tb.append(tr)}}
+$("#kCancel").onclick=resetKb;
+$("#kSave").onclick=async()=>{const m=$("#kMsg");m.textContent="…";const text=$("#kT").value;
+const r=EDIT?await api("/api/kb/"+EDIT,{method:"PUT",body:JSON.stringify({text})}):await api("/api/kb",{method:"POST",body:JSON.stringify({intent:$("#kI").value.trim(),language:$("#kL").value,text})});
+if(!r.ok){m.textContent="ثبت نشد: موضوع (حروف کوچک انگلیسی و _)، زبان و متن را بررسی کنید.";return}
+m.textContent=EDIT?"ویرایش ذخیره شد و پاسخ به پیش‌نویس برگشت.":"پیش‌نویس افزوده شد.";resetKb();loadKb()};
+$("#tGo").onclick=async()=>{const r=await api("/api/ai/decide",{method:"POST",body:JSON.stringify({intent:$("#tI").value.trim()||null,confidence:+$("#tC").value,language:$("#tL").value})});
+const j=await r.json();$("#tOut").textContent=!r.ok?"ورودی نامعتبر":j.decision.type==="answer"?"پاسخ تأییدشده ارائه می‌شود":"انتقال به انسان ("+j.decision.reason+")"};
+const fmtSize=n=>(n/1024).toLocaleString("fa-IR",{maximumFractionDigits:0})+" KB";
+async function upload(qs,file,msg){msg.textContent="…";const r=await api("/api/audio?"+qs,{method:"POST",body:file,headers:{"Content-Type":"application/octet-stream"}});const j=await r.json();
+msg.textContent=r.ok?"بارگذاری شد.":r.status===415?"فقط MP3 یا WAV معتبر":r.status===413?"حجم بیش از ۱۰ مگابایت":"ثبت نشد: عنوان و دسته را بررسی کنید.";if(r.ok)loadAudio()}
+async function loadAudio(){const j=await(await api("/api/audio")).json();const sel=$("#aC");if(!sel.options.length)for(const k of j.categories){const o=document.createElement("option");o.value=k;o.textContent=CAT[k]||k;sel.append(o)}
+const tb=$("#aud2");tb.innerHTML="";$("#noAud").hidden=j.audio.length>0;
+for(const a of j.audio){const tr=document.createElement("tr");cell(tr,a.title);cell(tr,CAT[a.category]||a.category);cell(tr,a.language,"l");cell(tr,a.version.toLocaleString("fa-IR"));cell(tr,fmtSize(a.size));
+const s=cell(tr,"");const c=document.createElement("span");c.className="chip "+(a.active?"ok":"");c.textContent=a.active?"فعال":"غیرفعال";s.append(c);
+const ac=cell(tr,"");
+ac.append(btn("پخش",async()=>{const r=await api("/api/audio/"+a.id+"/file");const p=$("#aud3");p.src=URL.createObjectURL(await r.blob());p.hidden=false;p.play()}));
+ac.append(btn(a.active?"غیرفعال‌کردن":"فعال‌کردن",async()=>{await api("/api/audio/"+a.id+"/active",{method:"POST",body:JSON.stringify({active:!a.active})});loadAudio()}));
+ac.append(btn("نسخه جدید",()=>{const f=$("#aRep");f.onchange=()=>{if(f.files[0])upload("replace="+a.id,f.files[0],$("#aMsg"));f.value=""};f.click()}));
+tb.append(tr)}}
+$("#aUp").onclick=()=>{const f=$("#aF").files[0],m=$("#aMsg");if(!f){m.textContent="فایلی انتخاب نشده.";return}
+upload("title="+encodeURIComponent($("#aT").value.trim())+"&category="+$("#aC").value+"&language="+$("#aL").value,f,m)};
+
+let PERMS=[];const can=p=>PERMS.includes(p);
+const RL={admin:"مدیرکل",supervisor:"سرپرست",operator:"اپراتور",viewer:"گزارش‌گیر"},PL={available:"آماده",busy:"مشغول",break:"استراحت",offline:"آفلاین"};
+function chipEl(t,c){const s=document.createElement("span");s.className="chip "+c;s.textContent=t;return s}
+async function loadPresence(){const {presence}=await(await api("/api/presence")).json();const t=$("#team");t.innerHTML="";
+for(const u of presence){const w=document.createElement("span");w.append(document.createTextNode(u.name+(u.extension?" ("+u.extension+") ":" ")),chipEl(PL[u.status]||u.status,u.status==="available"?"ok":u.status==="offline"?"er":""));w.style.marginInlineEnd="14px";t.append(w)}}
+async function loadUsers(){const {users}=await(await api("/api/users")).json();const tb=$("#users");tb.innerHTML="";
+for(const u of users){const tr=document.createElement("tr");cell(tr,u.username,"l");cell(tr,u.displayName);
+const rs=document.createElement("select");for(const [k,v] of Object.entries(RL)){const o=document.createElement("option");o.value=k;o.textContent=v;rs.append(o)}rs.value=u.role;rs.onchange=()=>upd(u.id,{role:rs.value});cell(tr,"").append(rs);
+const ex=document.createElement("input");ex.className="l";ex.value=u.extension||"";ex.style.width="90px";ex.onchange=()=>upd(u.id,{extension:ex.value.trim()});cell(tr,"").append(ex);
+cell(tr,"").append(chipEl(u.active?"فعال":"غیرفعال",u.active?"ok":"er"));
+const ac=cell(tr,"");ac.append(btn(u.active?"غیرفعال‌کردن":"فعال‌کردن",()=>upd(u.id,{active:!u.active})));ac.append(btn("رمز جدید",()=>{const pw=prompt("رمز جدید (حداقل ۱۰ نویسه)");if(pw)upd(u.id,{password:pw})}));tb.append(tr)}}
+async function upd(id,body){const r=await api("/api/users/"+id,{method:"PUT",body:JSON.stringify(body)});if(!r.ok){const j=await r.json();alert(j.error==="at least one active admin is required"?"حداقل یک مدیرکل فعال لازم است.":"ثبت نشد: "+j.error)}loadUsers()}
+for(const [k,v] of Object.entries(RL)){const o=document.createElement("option");o.value=k;o.textContent=v;$("#nR").append(o)}$("#nR").value="operator";
+$("#uAdd").onclick=async()=>{const m=$("#uMsg");const r=await api("/api/users",{method:"POST",body:JSON.stringify({username:$("#nU").value.trim(),displayName:$("#nN").value,role:$("#nR").value,extension:$("#nE").value.trim()||null,password:$("#nP").value})});
+const j=await r.json();m.textContent=r.ok?"کاربر ساخته شد.":r.status===409?"این نام کاربری قبلاً ثبت شده.":"ثبت نشد: نام کاربری (۳ تا ۴۰ نویسه)، رمز (حداقل ۱۰) و داخلی عددی را بررسی کنید.";
+if(r.ok){$("#nU").value=$("#nN").value=$("#nE").value=$("#nP").value="";loadUsers()}};
+
+const today=new Date().toLocaleDateString("sv-SE");$("#rF").value=$("#rT").value=today;
+const num=v=>v==null?"—":Number(v).toLocaleString("fa-IR");
+function rq(){const q=new URLSearchParams({from:$("#rF").value,to:$("#rT").value});for(const [k,id] of [["operator","#rO"],["direction","#rD"],["outcome","#rS"]])if($(id).value)q.set(k,$(id).value);return q}
+async function loadReport(){const m=$("#rMsg");m.textContent="…";const r=await api("/api/reports/summary?"+rq());const j=await r.json();
+if(!r.ok){m.textContent="بازه یا فیلتر نامعتبر است (حداکثر ۳۶۶ روز).";return}m.textContent="";
+const t=j.totals,box=$("#rStats");box.innerHTML="";
+for(const [l,v] of [["کل تماس‌ها",num(t.calls)],["پاسخ‌داده‌شده",num(t.answered)],["بی‌پاسخ/ازدست‌رفته",num(t.missed)],["نرخ پاسخ‌گویی",t.answerRate==null?"—":num(t.answerRate)+"٪"],["ورودی / خروجی",num(t.inbound)+" / "+num(t.outbound)],["میانگین انتظار تا پاسخ (ث)",num(t.avgWaitSeconds)],["میانگین انتظار بی‌پاسخ‌ها (ث)",num(t.avgAbandonSeconds)],["میانگین مکالمه (ث)",num(t.avgTalkSeconds)]]){
+const s=document.createElement("div");s.className="stat";const a=document.createElement("span");a.className="muted";a.textContent=l;const b=document.createElement("b");b.textContent=v;s.append(a,b);box.append(s)}
+const tb=$("#rOp");tb.innerHTML="";for(const o of j.byOperator){const tr=document.createElement("tr");cell(tr,o.name||"نامشخص (داخلی ثبت‌نشده)");cell(tr,o.extension,"l");cell(tr,num(o.calls));cell(tr,num(o.answered));cell(tr,num(o.missed));cell(tr,num(o.avgTalkSeconds));tb.append(tr)}
+const dd=$("#rDay");dd.innerHTML="";const mx=Math.max(1,...j.byDay.map(x=>x.calls));
+for(const x of j.byDay){const row=document.createElement("div");row.className="dayrow";const d1=document.createElement("span");d1.textContent=new Date(x.date).toLocaleDateString("fa-IR");d1.className="muted";
+const bars=document.createElement("div");bars.className="bars";bars.style.width=Math.max(4,100*x.calls/mx)+"%";const a=document.createElement("i");a.style.cssText="background:var(--ok);width:"+(100*x.answered/x.calls)+"%";const b=document.createElement("i");b.style.cssText="background:var(--er);width:"+(100*x.missed/x.calls)+"%";bars.append(a,b);
+const c=document.createElement("span");c.className="muted";c.textContent=num(x.calls)+" تماس";row.append(d1,bars,c);dd.append(row)}
+const f=j.followUp,N={resolved:"حل شد",needs_followup:"نیازمند پیگیری",transferred:"منتقل شد",no_answer:"بی‌پاسخ",wrong_number:"شماره اشتباه",other:"سایر"};
+$("#rFu").textContent="پیگیری: "+num(f.open)+" باز، "+num(f.done)+" انجام‌شده، "+num(f.notFollowed)+" انجام‌نشده"+(Object.keys(j.notesByOutcome).length?" · نتیجه‌های ثبت‌شده: "+Object.entries(j.notesByOutcome).map(([k,v])=>(N[k]||k)+" "+num(v)).join("، "):"")}
+$("#rGo").onclick=loadReport;
+$("#rCsv").onclick=async()=>{const r=await api("/api/reports/calls.csv?"+rq());if(!r.ok){$("#rMsg").textContent="دریافت نشد.";return}
+const a=document.createElement("a");a.href=URL.createObjectURL(await r.blob());a.download="calls-"+$("#rF").value+"_"+$("#rT").value+".csv";a.click()};
+async function fillReportOps(){const {presence}=await(await api("/api/presence")).json();for(const u of presence){const o=document.createElement("option");o.value=u.id;o.textContent=u.name;$("#rO").append(o)}}
+
+const DAYS=[[6,"شنبه"],[0,"یکشنبه"],[1,"دوشنبه"],[2,"سه‌شنبه"],[3,"چهارشنبه"],[4,"پنجشنبه"],[5,"جمعه"]];
+let HMULTI=false;
+function condText(m){const a=[];if(m.outOfHours!==undefined)a.push(m.outOfHours?"خارج از ساعات کاری":"در ساعات کاری");if(m.wantsHuman)a.push("درخواست انسان");if(m.aiUnavailable)a.push("AI در دسترس نیست");if(m.lowConfidence)a.push("اطمینان پایین");if(m.intent)a.push("موضوع: "+m.intent.join("، "));return a.join(" و ")||"همه تماس‌ها"}
+function actText(a){return a.type==="ai"?"اپراتور هوشمند "+({general:"عمومی",services:"خدمات",followup:"پیگیری",support:"پشتیبانی"}[a.role]||a.role):a.type==="human"?"صف انسانی "+a.queue:"پیام خارج از ساعات کاری و درخواست تماس مجدد"}
+async function loadSettings(){const s=await(await api("/api/settings")).json();const w=can("settings.manage");
+const hb=$("#hDays");hb.innerHTML="";const hs=$("#hStat");hs.textContent=s.businessHours?"تعریف شده":"تعریف نشده";hs.className="chip "+(s.businessHours?"ok":"");
+if(s.businessHours)$("#hTz").value=s.businessHours.timeZone;HMULTI=!!s.businessHours&&Object.values(s.businessHours.weekly).some(v=>v.length>1);
+for(const [k,name] of DAYS){const iv=s.businessHours&&s.businessHours.weekly[k]?s.businessHours.weekly[k][0]:null;const r=document.createElement("div");r.className="row";r.dataset.day=k;
+const cb=document.createElement("input");cb.type="checkbox";cb.checked=!!iv;cb.setAttribute("aria-label",name);const lb=document.createElement("span");lb.textContent=name;lb.style.width="70px";
+const a=document.createElement("input");a.type="time";a.value=iv?iv[0]:"08:00";const b=document.createElement("input");b.type="time";b.value=iv?iv[1]:"16:00";
+for(const x of [cb,a,b])x.disabled=!w||HMULTI;r.append(cb,lb,a,b);hb.append(r)}
+$("#hSave").disabled=!w||HMULTI;if(HMULTI)$("#hMsg").textContent="این تنظیم چند بازه در یک روز دارد؛ فقط از طریق API قابل ویرایش است.";
+$("#rrStat").textContent=s.routingRulesAreDefault?"پیش‌فرض":"سفارشی";$("#rrStat").className="chip "+(s.routingRulesAreDefault?"":"ok");
+const tb=$("#rrT");tb.innerHTML="";for(const r of [...s.routingRules].sort((x,y)=>y.priority-x.priority)){const tr=document.createElement("tr");cell(tr,r.id,"l");cell(tr,num(r.priority));cell(tr,condText(r.match));cell(tr,actText(r.action));tb.append(tr)}
+$("#rrJ").value=JSON.stringify(s.routingRules,null,2);$("#rrJ").disabled=!w;$("#rrSave").disabled=!w;$("#rrReset").disabled=!w||s.routingRulesAreDefault;
+$("#rtE").value=s.retention.eventsDays??"";$("#rtA").value=s.retention.auditDays??"";for(const id of ["#rtE","#rtA","#rtSave","#rtPurge"])$(id).disabled=!w}
+$("#hSave").onclick=async()=>{const weekly={};for(const r of document.querySelectorAll("#hDays .row")){const [cb,,a,b]=r.children;if(cb.checked)weekly[r.dataset.day]=[[a.value,b.value]]}
+const r=await api("/api/settings/businessHours",{method:"PUT",body:JSON.stringify({timeZone:$("#hTz").value.trim(),weekly})});const j=await r.json();$("#hMsg").textContent=r.ok?"ذخیره شد.":"ثبت نشد: "+j.error;if(r.ok)loadSettings()};
+$("#rrSave").onclick=async()=>{let v;try{v=JSON.parse($("#rrJ").value)}catch(e){$("#rrMsg").textContent="JSON نامعتبر است.";return}
+const r=await api("/api/settings/routingRules",{method:"PUT",body:JSON.stringify(v)});const j=await r.json();$("#rrMsg").textContent=r.ok?"ذخیره شد.":"ثبت نشد: "+j.error;if(r.ok)loadSettings()};
+$("#rrReset").onclick=async()=>{if(!confirm("قواعد به پیش‌فرض برگردند؟"))return;await api("/api/settings/routingRules",{method:"DELETE"});$("#rrMsg").textContent="به پیش‌فرض برگشت.";loadSettings()};
+$("#tsGo").onclick=async()=>{const cv=$("#tsC").value;const body={intent:$("#tsI").value||null,wantsHuman:$("#tsH").checked,aiAvailable:$("#tsA").checked,aiConfidence:cv===""?null:+cv};if($("#tsT").value)body.at=new Date($("#tsT").value).toISOString();
+const r=await api("/api/routing/test",{method:"POST",body:JSON.stringify(body)});const j=await r.json();
+$("#tsOut").textContent=!r.ok?"ورودی نامعتبر":"قاعده "+j.ruleId+" ← "+actText(j.action)+(j.businessHoursConfigured?"":" (ساعات کاری تعریف نشده است)")};
+$("#rtSave").onclick=async()=>{const n=v=>v===""?null:+v;const r=await api("/api/settings/retention",{method:"PUT",body:JSON.stringify({eventsDays:n($("#rtE").value),auditDays:n($("#rtA").value)})});const j=await r.json();$("#rtMsg").textContent=r.ok?"ذخیره شد.":"ثبت نشد: "+j.error};
+$("#rtPurge").onclick=async()=>{if(!confirm("داده‌های قدیمی‌تر از مدت نگهداری برای همیشه حذف می‌شوند. ادامه می‌دهید؟"))return;const r=await api("/api/admin/purge",{method:"POST"});const j=await r.json();$("#rtMsg").textContent=r.ok?"حذف شد: "+num(j.purged.events)+" رویداد، "+num(j.purged.audit)+" گزارش فعالیت.":"ناموفق"};
+async function loadAudit(){const {audit}=await(await api("/api/audit")).json();const tb=$("#auT");tb.innerHTML="";for(const e of [...audit].reverse()){const tr=document.createElement("tr");cell(tr,new Date(e.at).toLocaleString("fa-IR"));cell(tr,e.action,"l");const td=cell(tr,JSON.stringify(e.detail??{}),"l");td.style.whiteSpace="normal";td.style.maxWidth="420px";tb.append(tr)}}
+$("#auGo").onclick=loadAudit;
+
+let SIM=null;
+async function fillSim(){const {operators}=await(await api("/api/operators")).json();for(const o of operators){const x=document.createElement("option");x.value=o.id;x.textContent=o.displayName.fa+" ("+(o.voiceGender==="female"?"خانم":"آقا")+")";$("#smO").append(x)}}
+function smLine(who,text,tag){const r=document.createElement("div");r.className="row";const b=document.createElement("b");b.textContent=who;b.style.minWidth="64px";const t=document.createElement("span");t.textContent=text;r.append(b,t);if(tag)r.append(chipEl(tag[0],tag[1]));$("#smLog").append(r)}
+const KIND={greeting:"خوشامدگویی",recording_notice:"اطلاعیه ضبط",answer:"پاسخ تأییدشده",confirm_language:"تأیید زبان",reprompt:"تکرار پرسش",handoff_notice:"اعلام انتقال"};
+function smShow(j){for(const a of j.actions){if(a.type==="speak")smLine("اپراتور",a.text,[(KIND[a.kind]||a.kind)+" · "+a.language,a.kind==="answer"?"ok":""]);else smLine("سامانه","انتقال به انسان (صف "+a.queue+")",["علت: "+a.reason,"er"])}
+const s=j.summary;$("#smSum").textContent="نتیجه: "+({in_progress:"در جریان",resolved_by_ai:"حل‌شده توسط AI",handed_to_human:"منتقل‌شده به انسان"}[s.outcome])+" · زبان: "+s.language+" · نوبت: "+num(s.turns);
+if(s.outcome==="handed_to_human"){$("#smTurn").hidden=true;SIM=null}}
+$("#smStart").onclick=async()=>{$("#smLog").innerHTML="";const r=await api("/api/ai/sim",{method:"POST",body:JSON.stringify({operatorId:$("#smO").value,language:$("#smL").value||undefined})});const j=await r.json();
+if(!r.ok){$("#smSum").textContent="شروع نشد.";return}SIM=j.sessionId;$("#smTurn").hidden=false;smShow(j)};
+$("#smSend").onclick=async()=>{if(!SIM)return;const text=$("#smT").value;smLine("مشتری",text.trim()||"(سکوت)");
+const u={text,intent:$("#smI").value.trim()||null,confidence:+$("#smC").value,wantsHuman:$("#smH").checked,confirmation:$("#smY").value===""?null:$("#smY").value==="yes"};
+if($("#smD").value)u.language={language:$("#smD").value,confidence:+$("#smDC").value};
+const r=await api("/api/ai/sim",{method:"POST",body:JSON.stringify({sessionId:SIM,utterance:u})});if(!r.ok){$("#smSum").textContent="ورودی نامعتبر یا نشست منقضی شده.";return}
+smShow(await r.json());$("#smT").value="";$("#smH").checked=false;$("#smY").value=""};
+
+$("#pwb").onclick=()=>{$("#pwC").value=$("#pwN").value="";$("#pwM").textContent="";$("#pwd").showModal()};
+$("#pwOk").onclick=async()=>{const r=await api("/api/me/password",{method:"POST",body:JSON.stringify({current:$("#pwC").value,newPassword:$("#pwN").value})});
+if(r.ok){$("#pwd").close();alert("رمز تغییر کرد؛ دستگاه‌های دیگر خارج شدند.")}else $("#pwM").textContent=r.status===403?"رمز فعلی نادرست است.":"رمز جدید حداقل ۱۰ نویسه و متفاوت باشد."};
+
+async function loadConn(){const r=await api("/api/connection");if(!r.ok){$("#cnBox").hidden=true;return}const j=await r.json(),n=j.novatel,w=j.webhook;
+$("#cnStat").textContent=n.configured?"تنظیم شده":"تنظیم نشده";$("#cnStat").className="chip "+(n.configured?"ok":"");
+const env=n.source==="env";$("#cnEnv").hidden=!env;for(const id of ["#cnU","#cnT","#cnP","#cnK","#cnSave"])$(id).disabled=env;
+if(!env){$("#cnU").value=n.baseUrl||"";$("#cnT").value=n.tenant||"";$("#cnP").value=n.adminPhone||"";$("#cnK").value="";$("#cnK").placeholder=n.tokenHint?"تنظیم شده "+n.tokenHint+" (برای تغییر، توکن جدید را بنویسید)":"توکن API"}
+$("#whU").textContent=location.origin+w.path;$("#whK").textContent=w.key||"(از متغیر محیطی سرور)";$("#whRot").disabled=w.source==="env";$("#whCopy").disabled=!w.key}
+$("#cnSave").onclick=async()=>{const body={baseUrl:$("#cnU").value.trim(),tenant:$("#cnT").value.trim(),adminPhone:$("#cnP").value.trim()};if($("#cnK").value.trim())body.token=$("#cnK").value.trim();
+const r=await api("/api/connection",{method:"PUT",body:JSON.stringify(body)});const j=await r.json();$("#cnMsg").textContent=r.ok?"ذخیره شد.":"ثبت نشد: "+j.error;if(r.ok)loadConn()};
+$("#cnTest").onclick=async()=>{const m=$("#cnMsg");m.textContent="…";const r=await api("/api/connection/test",{method:"POST"});const j=await r.json();
+m.textContent=r.status===503?"ابتدا توکن را ذخیره کنید.":j.ok?"اتصال برقرار است.":j.error==="network"?"سرور نواتل در دسترس نیست (آدرس یا شبکه سرور را بررسی کنید).":"نواتل خطا داد (کد "+j.status+"): توکن یا tenant را بررسی کنید."};
+$("#whCopy").onclick=async()=>{try{await navigator.clipboard.writeText($("#whK").textContent);$("#cnMsg").textContent="کلید کپی شد."}catch(e){$("#cnMsg").textContent="کپی نشد؛ دستی انتخاب و کپی کنید."}};
+$("#whRot").onclick=async()=>{if(!confirm("کلید قبلی فوراً از کار می‌افتد و باید در نواتل عوض شود. ادامه می‌دهید؟"))return;const r=await api("/api/connection/webhook-key",{method:"POST"});$("#cnMsg").textContent=r.ok?"کلید جدید ساخته شد؛ آن را در نواتل بگذارید.":"ناموفق";loadConn()};
+setInterval(()=>{if(TOKEN&&!document.hidden&&!$("#app").hidden)refresh().catch(()=>{})},15000); // fallback if a proxy buffers the live stream
+if(TOKEN)start();else $("#login").hidden=false;
+</script>
+</body>
+</html>

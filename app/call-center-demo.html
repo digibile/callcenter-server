@@ -1,0 +1,1574 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>پیش‌نمایش زنده مرکز تماس هوشمند (نسخه نمایشی داخل مرورگر)</title>
+<style>
+:root{--bg:#eef2f9;--s:#fff;--ink:#14213a;--mut:#5a6781;--line:#d9e1ee;--brand:#2457a4;--bi:#fff;--wr:#8a5a00;--wb:#fff1d2}
+@media (prefers-color-scheme:dark){:root{--bg:#0b1220;--s:#16213a;--ink:#e8eefb;--mut:#9aa8c4;--line:#2a3a5c;--brand:#6c9bf0;--bi:#0e1626;--wr:#f3c56b;--wb:#3a2d0e}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:400 14px/1.8 Vazirmatn,Tahoma,sans-serif}
+header{padding:10px 14px;background:var(--s);border-bottom:1px solid var(--line)}
+.notice{background:var(--wb);color:var(--wr);border-inline-start:4px solid var(--wr);padding:8px 12px;border-radius:8px;margin-bottom:8px}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:4px 0}
+button{font:600 13px Vazirmatn,Tahoma,sans-serif;border:1px solid var(--brand);background:var(--brand);color:var(--bi);border-radius:8px;padding:5px 11px;cursor:pointer}
+button.alt{background:transparent;color:var(--brand)}button.on{outline:2px solid var(--ink)}
+.muted{color:var(--mut);font-size:12.5px}code{background:var(--bg);padding:0 6px;border-radius:6px;direction:ltr;unicode-bidi:embed}
+#frames{padding:10px 14px}iframe{width:100%;height:calc(100vh - 20px);min-height:640px;border:1px solid var(--line);border-radius:10px;background:var(--s)}
+#toast{color:var(--brand);font-weight:600}
+</style>
+</head>
+<body>
+<header>
+<div class="notice"><b>نسخه نمایشی داخل مرورگر.</b> این فایل همان داشبورد و پنل اپراتور برنامه واقعی را با همان منطق اجرا می‌کند، ولی داده‌ها نمونه و فقط در همین صفحه‌اند و به نواتل وصل نیست (شماره‌گیری، ازدست‌رفته‌های نواتل و ضبط‌ها «هنوز متصل نشده» می‌گویند). با بستن صفحه همه‌چیز پاک می‌شود.</div>
+<div class="row"><b>ورود سریع:</b>
+<button class="alt" data-q="admin">مدیرکل</button><button class="alt" data-q="sup">سرپرست</button><button class="alt" data-q="sara">اپراتور سارا (۱۰۱)</button><button class="alt" data-q="reza">اپراتور رضا (۱۰۲)</button><button class="alt" data-q="view1">گزارش‌گیر</button>
+<span class="muted">رمز همه: <code>demo-pass-1234</code></span></div>
+<div class="row"><b>نمای:</b><button id="tDash" class="on">داشبورد مدیر</button><button id="tPanel" class="alt">پنل اپراتور</button></div>
+<div class="row"><b>شبیه‌سازی رویداد Webhook نواتل:</b>
+<button class="alt" data-s="ring101">تماس ورودی به ۱۰۱ (مشتری آشنا)</button><button class="alt" data-s="ring102">تماس ورودی به ۱۰۲ (شماره ناشناس)</button>
+<button class="alt" data-s="answer">پاسخ داده شد</button><button class="alt" data-s="hangup">پایان تماس</button><button class="alt" data-s="miss">بی‌پاسخ ماند</button>
+<button class="alt" id="reset">بازنشانی داده‌ها</button><span id="toast"></span></div>
+<div class="muted">برای دیدن «نمایش پرونده هنگام زنگ»: با «اپراتور سارا» وارد پنل شوید، بعد «تماس ورودی به ۱۰۱» را بزنید.</div>
+</header>
+<div id="frames"><iframe id="fDash" title="داشبورد مدیر"></iframe><iframe id="fPanel" title="پنل اپراتور" hidden></iframe></div>
+
+<script>const M = {};
+M.phone = (() => {
+// Normalises Iranian phone formats to the canonical "98..." digit form that
+// the Novatel APIs use (e.g. 989301752648, 982173076996).
+// Five-digit organisation short codes and internal extensions are returned as-is.
+const FA = "۰۱۲۳۴۵۶۷۸۹";
+const AR = "٠١٢٣٤٥٦٧٨٩";
+function toLatinDigits(s) {
+    return s.replace(/[۰-۹٠-٩]/g, (c) => {
+        const i = FA.indexOf(c);
+        return String(i >= 0 ? i : AR.indexOf(c));
+    });
+}
+function normalizeIranPhone(input) {
+    if (!input)
+        return null;
+    let d = toLatinDigits(input).replace(/[^\d+]/g, "");
+    if (d.startsWith("+"))
+        d = d.slice(1);
+    if (d.startsWith("0098"))
+        d = d.slice(2); // 0098... -> 98...
+    if (d.startsWith("98") && d.length >= 11)
+        return d;
+    if (d.startsWith("0") && d.length >= 10)
+        return "98" + d.slice(1);
+    if (/^9\d{9}$/.test(d))
+        return "98" + d; // mobile without leading 0
+    if (/^[1-8]\d{9}$/.test(d))
+        return "98" + d; // landline with area code, no 0
+    if (/^\d{3,6}$/.test(d))
+        return d; // short code / extension: keep
+    return null;
+}
+/**
+ * Normalises any caller number to digits with country code (no "+").
+ * - "+" or "00" prefix: treated as international, digits kept (8-15 digits).
+ * - No prefix: Iranian formats are tried first, then 11-15 digit numbers are assumed to
+ *   already carry a country code. A bare national-format foreign number (no "+"/"00")
+ *   cannot be resolved without knowing the country; Novatel normally sends full digits.
+ */
+function normalizePhone(input) {
+    if (!input)
+        return null;
+    const raw = toLatinDigits(input).trim();
+    let d = raw.replace(/\D/g, "");
+    if (raw.startsWith("+") || d.startsWith("00")) {
+        if (d.startsWith("00"))
+            d = d.slice(2);
+        return d.length >= 8 && d.length <= 15 ? d : null;
+    }
+    const ir = normalizeIranPhone(raw);
+    if (ir)
+        return ir;
+    return /^[1-9]\d{10,14}$/.test(d) ? d : null;
+}
+// Same line may appear as "982173076996" or "2173076996" across API responses.
+function sameNumber(a, b) {
+    const na = normalizePhone(a);
+    const nb = normalizePhone(b);
+    return na !== null && na === nb;
+}
+
+return { toLatinDigits, normalizeIranPhone, normalizePhone, sameNumber };
+})();
+M.auth = (() => {
+const {createHash,randomBytes,scryptSync,timingSafeEqual} = new Proxy({}, { get: (_, k) => () => { throw new Error(String(k) + " is not available in the browser demo"); } });
+const ALL = [
+    "calls.view", "customers.view", "customers.write", "notes.write", "tasks.manage", "click2dial",
+    "recordings.listen", "kb.view", "kb.edit", "kb.approve", "audio.view", "audio.manage",
+    "users.manage", "audit.view", "ai.decide", "operators.view", "reports.view", "settings.view", "settings.manage",
+];
+/** Local role matrix. The platform's central access system replaces this when integrated. */
+const PERMISSIONS = {
+    admin: ALL,
+    supervisor: ALL.filter((p) => p !== "users.manage" && p !== "settings.manage"),
+    operator: ["calls.view", "customers.view", "customers.write", "notes.write", "tasks.manage", "click2dial", "kb.view", "audio.view", "ai.decide", "operators.view"],
+    viewer: ["calls.view", "kb.view", "audio.view", "operators.view", "reports.view"],
+};
+const can = (role, p) => PERMISSIONS[role].includes(p);
+function hashPassword(pw) {
+    const salt = randomBytes(16);
+    return `scrypt$${salt.toString("hex")}$${scryptSync(pw, salt, 32).toString("hex")}`;
+}
+function verifyPassword(pw, stored) {
+    const [alg, salt, hash] = stored.split("$");
+    if (alg !== "scrypt" || !salt || !hash)
+        return false;
+    const a = scryptSync(pw, Buffer.from(salt, "hex"), 32);
+    const b = Buffer.from(hash, "hex");
+    return a.length === b.length && timingSafeEqual(a, b);
+}
+const newToken = () => randomBytes(32).toString("base64url");
+const tokenHash = (t) => createHash("sha256").update(t).digest("hex");
+
+return { PERMISSIONS, can, hashPassword, verifyPassword, newToken, tokenHash };
+})();
+M.webhook = (() => {
+const {createHash,timingSafeEqual} = new Proxy({}, { get: (_, k) => () => { throw new Error(String(k) + " is not available in the browser demo"); } });
+const {normalizePhone} = M.phone;
+const EVENT_TYPES = ["ringing", "answer", "hangup"];
+/** Event order inside one call; used to sort when delivery arrives out of order. */
+const EVENT_RANK = { ringing: 0, answer: 1, hangup: 2 };
+function safeEqual(a, b) {
+    const ha = createHash("sha256").update(a).digest();
+    const hb = createHash("sha256").update(b).digest();
+    return timingSafeEqual(ha, hb);
+}
+/** Parses "2025-11-16 10:20:00Z" and ISO forms. Returns null when invalid. */
+function parseEventTime(s) {
+    if (!s)
+        return null;
+    const d = new Date(s.trim().replace(" ", "T"));
+    return Number.isNaN(d.getTime()) ? null : d;
+}
+/** The guide documents no event ID, so one is derived from the identifying fields. */
+function dedupeKey(p) {
+    return createHash("sha256")
+        .update([p.callID, p.linkedId ?? "", p.eventType, p.state ?? "", p.eventTime ?? ""].join("|"))
+        .digest("hex");
+}
+class WebhookProcessor {
+    cfg;
+    store;
+    constructor(cfg, store) {
+        if (typeof cfg.apiKey === "string" && !cfg.apiKey)
+            throw new Error("WEBHOOK_API_KEY is required");
+        this.cfg = cfg;
+        this.store = store;
+    }
+    async handle(input) {
+        const { allowedIps } = this.cfg;
+        if (allowedIps?.length && (!input.sourceIp || !allowedIps.includes(input.sourceIp))) {
+            return { status: 403, body: { ok: false, error: "forbidden" } };
+        }
+        const expected = typeof this.cfg.apiKey === "function" ? this.cfg.apiKey() : this.cfg.apiKey;
+        if (!expected)
+            return { status: 503, body: { ok: false, error: "setup_required" } };
+        const hdr = input.headers["apikey"];
+        const key = Array.isArray(hdr) ? hdr[0] : hdr;
+        if (!key || !safeEqual(key, expected)) {
+            return { status: 401, body: { ok: false, error: "unauthorized" } };
+        }
+        const p = input.body;
+        if (!p || typeof p !== "object" || !p.callID || !EVENT_TYPES.includes(p.eventType)) {
+            return { status: 400, body: { ok: false, error: "invalid payload" } };
+        }
+        const payload = p;
+        const ev = {
+            dedupeKey: dedupeKey(payload),
+            receivedAt: new Date(),
+            eventTime: parseEventTime(payload.eventTime),
+            raw: input.body,
+            callID: String(payload.callID),
+            linkedId: payload.linkedId ? String(payload.linkedId) : null,
+            eventType: payload.eventType,
+            state: payload.state ?? null,
+            direction: payload.direction ?? null,
+            sourceNorm: payload.source ? normalizePhone(payload.source) : null,
+            destinationNorm: payload.destination ? normalizePhone(payload.destination) : null,
+            recFile: payload.rec_file || null,
+            duration: typeof payload.duration === "number" ? payload.duration : null,
+            sourceIp: input.sourceIp ?? null,
+        };
+        try {
+            const inserted = await this.store.insertIfNew(ev);
+            // Duplicates return 200 so Novatel does not keep retrying them.
+            return { status: 200, body: { ok: true, duplicate: !inserted } };
+        }
+        catch {
+            // 5xx lets Novatel retry, if it does. Retry behavior is undocumented.
+            return { status: 500, body: { ok: false, error: "storage failure" } };
+        }
+    }
+}
+/** Sorts one call's events by occurrence time, then by lifecycle rank. */
+function orderEvents(evs) {
+    return [...evs].sort((a, b) => {
+        const ta = (a.eventTime ?? a.receivedAt).getTime();
+        const tb = (b.eventTime ?? b.receivedAt).getTime();
+        return ta - tb || EVENT_RANK[a.eventType] - EVENT_RANK[b.eventType];
+    });
+}
+
+return { EVENT_RANK, parseEventTime, dedupeKey, WebhookProcessor, orderEvents };
+})();
+M.calls = (() => {
+const {orderEvents} = M.webhook;
+const at = (e) => e.eventTime ?? e.receivedAt;
+const secs = (a, b) => a && b ? Math.max(0, Math.round((b.getTime() - a.getTime()) / 1000)) : null;
+const first = (xs) => xs.find((x) => x !== null && x !== undefined) ?? null;
+function assembleCalls(events) {
+    const groups = new Map();
+    for (const e of events) {
+        const key = e.linkedId ?? e.callID;
+        (groups.get(key) ?? groups.set(key, []).get(key)).push(e);
+    }
+    return [...groups.entries()].map(([callKey, evs]) => {
+        const ord = orderEvents(evs);
+        const ringing = ord.find((e) => e.eventType === "ringing");
+        const answer = ord.find((e) => e.eventType === "answer" || e.state === "answered");
+        const hangup = [...ord].reverse().find((e) => e.eventType === "hangup");
+        const startedAt = ringing ? at(ringing) : ord.length ? at(ord[0]) : null;
+        const answeredAt = answer ? at(answer) : null;
+        const endedAt = hangup ? at(hangup) : null;
+        let outcome;
+        if (answer)
+            outcome = "answered";
+        else if (hangup)
+            outcome = hangup.state === "missed" ? "missed" : "unanswered";
+        else
+            outcome = "in_progress";
+        return {
+            callKey,
+            callIds: [...new Set(ord.map((e) => e.callID))],
+            direction: first(ord.map((e) => e.direction)),
+            from: first(ord.map((e) => e.sourceNorm)),
+            to: first(ord.map((e) => e.destinationNorm)),
+            startedAt,
+            answeredAt,
+            endedAt,
+            waitSeconds: secs(startedAt, answeredAt ?? endedAt),
+            talkSeconds: secs(answeredAt, endedAt),
+            reportedDuration: hangup?.duration ?? null,
+            outcome,
+            recFile: first([...ord].reverse().map((e) => e.recFile)),
+            eventCount: ord.length,
+        };
+    });
+}
+/** An inbound call nobody answered must be followed up. */
+const followUpRequired = (c) => c.direction === "in" && (c.outcome === "missed" || c.outcome === "unanswered");
+/** One open task per unanswered inbound call; calls that already have a task are skipped, so reruns are safe. */
+function tasksForMissedCalls(calls, existingCallKeys, now = new Date()) {
+    return calls
+        .filter((c) => followUpRequired(c) && !existingCallKeys.has(c.callKey))
+        .map((c) => ({ callKey: c.callKey, customerNumber: c.from, lineNumber: c.to, status: "open", createdAt: now }));
+}
+
+return { assembleCalls, followUpRequired, tasksForMissedCalls };
+})();
+M.reports = (() => {
+const avg = (xs) => {
+    const v = xs.filter((x) => x != null);
+    return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null;
+};
+const missed = (r) => r.c.outcome === "missed" || r.c.outcome === "unanswered";
+function stat(rs) {
+    return {
+        calls: rs.length,
+        answered: rs.filter((r) => r.c.outcome === "answered").length,
+        missed: rs.filter(missed).length,
+        avgWaitSeconds: avg(rs.filter((r) => r.c.outcome === "answered").map((r) => r.c.waitSeconds)), // time to answer, answered calls only
+        avgAbandonSeconds: avg(rs.filter(missed).map((r) => r.c.waitSeconds)), // how long unanswered callers waited
+        avgTalkSeconds: avg(rs.map((r) => r.c.talkSeconds)),
+        totalTalkSeconds: rs.reduce((a, r) => a + (r.c.talkSeconds ?? 0), 0),
+    };
+}
+function group(rows, key) {
+    const m = new Map();
+    for (const r of rows) {
+        const k = key(r);
+        m.set(k, [...(m.get(k) ?? []), r]);
+    }
+    return m;
+}
+/** Totals, per-operator and per-day breakdowns. `dayOf` maps a call to its calendar day in the configured time zone. */
+function summarize(rows, dayOf) {
+    const total = stat(rows);
+    return {
+        totals: {
+            ...total,
+            inbound: rows.filter((r) => r.c.direction === "in").length,
+            outbound: rows.filter((r) => r.c.direction === "out").length,
+            inProgress: rows.filter((r) => r.c.outcome === "in_progress").length,
+            answerRate: total.calls ? Math.round((1000 * total.answered) / total.calls) / 10 : null,
+        },
+        byOperator: [...group(rows, (r) => r.op?.displayName ?? "").entries()]
+            .map(([name, rs]) => ({ name: name || null, extension: rs[0].op?.extension ?? null, ...stat(rs) }))
+            .sort((a, b) => b.calls - a.calls),
+        byDay: [...group(rows, (r) => dayOf(r.c)).entries()]
+            .map(([date, rs]) => { const s = stat(rs); return { date, calls: rs.length, answered: s.answered, missed: s.missed }; })
+            .sort((a, b) => a.date.localeCompare(b.date)),
+    };
+}
+
+return { stat, summarize };
+})();
+M.routing = (() => {
+const DAY = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+/** Working days and hours are deliberately NOT defaulted: they must come from the organisation. */
+function isOpen(h, d) {
+    const parts = new Intl.DateTimeFormat("en-US", {
+        timeZone: h.timeZone, weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    }).formatToParts(d);
+    const get = (t) => parts.find((p) => p.type === t).value;
+    const hhmm = `${get("hour")}:${get("minute")}`;
+    return (h.weekly[DAY[get("weekday")]] ?? []).some(([a, b]) => hhmm >= a && hhmm < b);
+}
+/** Starting rules taken from the project brief (section 12); a manager edits them as data. */
+const DEFAULT_RULES = [
+    { id: "out-of-hours", priority: 100, match: { outOfHours: true }, action: { type: "out_of_hours" } },
+    { id: "wants-human", priority: 90, match: { wantsHuman: true }, action: { type: "human", queue: "human-general" } },
+    { id: "ai-down", priority: 80, match: { aiUnavailable: true }, action: { type: "human", queue: "human-general" } },
+    { id: "low-confidence", priority: 70, match: { lowConfidence: true }, action: { type: "human", queue: "human-general" } },
+    { id: "complaint", priority: 60, match: { intent: ["complaint"] }, action: { type: "human", queue: "human-complaints" } },
+    { id: "services", priority: 50, match: { intent: ["services"] }, action: { type: "ai", role: "services" } },
+    { id: "followup", priority: 50, match: { intent: ["followup"] }, action: { type: "ai", role: "followup" } },
+    { id: "support", priority: 50, match: { intent: ["support"] }, action: { type: "ai", role: "support" } },
+    { id: "default", priority: 0, match: {}, action: { type: "ai", role: "general" } },
+];
+function route(ctx, rules = DEFAULT_RULES, lowConfidenceBelow = 0.6) {
+    const facts = {
+        outOfHours: ctx.hours ? !isOpen(ctx.hours, ctx.now) : false, // no hours configured: cannot be "out of hours"
+        wantsHuman: !!ctx.wantsHuman,
+        aiUnavailable: !ctx.aiAvailable,
+        lowConfidence: ctx.aiConfidence != null && ctx.aiConfidence < lowConfidenceBelow,
+    };
+    for (const r of [...rules].sort((a, b) => b.priority - a.priority)) {
+        const m = r.match;
+        if (m.outOfHours !== undefined && m.outOfHours !== facts.outOfHours)
+            continue;
+        if (m.wantsHuman !== undefined && m.wantsHuman !== facts.wantsHuman)
+            continue;
+        if (m.aiUnavailable !== undefined && m.aiUnavailable !== facts.aiUnavailable)
+            continue;
+        if (m.lowConfidence !== undefined && m.lowConfidence !== facts.lowConfidence)
+            continue;
+        if (m.intent && !(ctx.intent && m.intent.includes(ctx.intent)))
+            continue;
+        return { ruleId: r.id, action: r.action };
+    }
+    return { ruleId: "fallback", action: { type: "human", queue: "human-general" } };
+}
+
+return { isOpen, DEFAULT_RULES, route };
+})();
+M.language = (() => {
+const primary = (l) => l.toLowerCase().split(/[-_]/)[0];
+/** Picks the conversation language. Stored preference wins unless the caller clearly switches. */
+function chooseLanguage(p) {
+    const allowed = p.operatorLanguages.map(primary).filter((l) => p.policy.supported.map(primary).includes(l));
+    if (!allowed.length)
+        return { action: "handoff", reason: "operator has no supported language" };
+    const pref = p.customerPreferred ? primary(p.customerPreferred) : null;
+    const det = p.detected ? { language: primary(p.detected.language), confidence: p.detected.confidence } : null;
+    if (det && det.language !== pref) {
+        if (!allowed.includes(det.language))
+            return { action: "handoff", reason: `unsupported language: ${det.language}` };
+        return det.confidence >= p.policy.confirmBelow && !pref
+            ? { action: "proceed", language: det.language, reason: "detected with high confidence" }
+            : { action: "confirm", language: det.language, reason: pref ? "caller switched language" : "low detection confidence" };
+    }
+    if (pref && allowed.includes(pref))
+        return { action: "proceed", language: pref, reason: "stored customer preference" };
+    const def = primary(p.policy.default);
+    return { action: "proceed", language: allowed.includes(def) ? def : allowed[0], reason: "default language" };
+}
+
+return { chooseLanguage };
+})();
+M.ai = (() => {
+// Provider-independent seams for the speech and conversation engines. No provider is bound yet.
+class NotConnectedError extends Error {
+    constructor(what) {
+        super(`${what} is not connected yet`);
+        this.name = "NotConnectedError";
+    }
+}
+const notConnectedStt = { transcribe: async () => { throw new NotConnectedError("Speech-to-text engine"); } };
+const notConnectedTts = { synthesize: async () => { throw new NotConnectedError("Text-to-speech engine"); } };
+/** Intents the AI must never answer or decide itself (financial or legal commitments). */
+const SENSITIVE_INTENTS = ["payment", "credit", "legal_commitment"];
+function decideTurn(p) {
+    const { intent, confidence, language, kb } = p;
+    if (!intent)
+        return { type: "handoff", reason: "intent not understood" };
+    if ((p.sensitiveIntents ?? SENSITIVE_INTENTS).includes(intent))
+        return { type: "handoff", reason: "sensitive topic" };
+    if (confidence < (p.threshold ?? 0.6))
+        return { type: "handoff", reason: "low confidence" };
+    const hit = kb.find((a) => a.approved && a.intent === intent && a.language === language);
+    return hit ? { type: "answer", answerId: hit.id, text: hit.text } : { type: "handoff", reason: "no approved answer in this language" };
+}
+
+return { NotConnectedError, notConnectedStt, notConnectedTts, SENSITIVE_INTENTS, decideTurn };
+})();
+M.operators = (() => {
+// AI operator profiles: configuration only. A profile is "draft" until a real SIP identity
+// (see the Novatel IP Phone guide) and real STT/TTS engines are attached.
+const ROLE_LABELS = {
+    general: { fa: "اپراتور هوشمند عمومی", en: "General assistant" },
+    services: { fa: "اپراتور هوشمند خدمات", en: "Services assistant" },
+    followup: { fa: "اپراتور هوشمند پیگیری", en: "Follow-up assistant" },
+    support: { fa: "اپراتور هوشمند پشتیبانی", en: "Support assistant" },
+};
+const mk = (n, fa, en, voiceGender, role) => ({
+    id: `ai-op-${String(n).padStart(2, "0")}`,
+    displayName: { fa, en },
+    voiceGender,
+    role,
+    defaultLanguage: "fa",
+    languages: ["fa", "en"], // proposed default; extend once the foreign-customer languages are confirmed
+    status: "draft",
+    aiDisclosure: true,
+    sip: null,
+    stt: null,
+    tts: null,
+});
+/** 10 female + 10 male voice personas; roles follow the project brief. */
+const AI_OPERATOR_SEED = [
+    mk(1, "سارا", "Sara", "female", "general"),
+    mk(2, "مریم", "Maryam", "female", "general"),
+    mk(3, "نگار", "Negar", "female", "general"),
+    mk(4, "الهام", "Elham", "female", "services"),
+    mk(5, "ریحانه", "Reyhaneh", "female", "services"),
+    mk(6, "نیلوفر", "Niloufar", "female", "services"),
+    mk(7, "آرزو", "Arezoo", "female", "followup"),
+    mk(8, "پریسا", "Parisa", "female", "followup"),
+    mk(9, "سمیرا", "Samira", "female", "support"),
+    mk(10, "یاسمن", "Yasaman", "female", "support"),
+    mk(11, "امیر", "Amir", "male", "general"),
+    mk(12, "علی", "Ali", "male", "general"),
+    mk(13, "رضا", "Reza", "male", "general"),
+    mk(14, "حسین", "Hossein", "male", "services"),
+    mk(15, "مهدی", "Mahdi", "male", "services"),
+    mk(16, "پویا", "Pouya", "male", "services"),
+    mk(17, "کیان", "Kian", "male", "followup"),
+    mk(18, "آرش", "Arash", "male", "followup"),
+    mk(19, "سینا", "Sina", "male", "support"),
+    mk(20, "بابک", "Babak", "male", "support"),
+];
+/** Returns a list of problems; empty means valid. */
+function validateOperators(list) {
+    const errs = [];
+    const ids = new Set(), fa = new Set(), en = new Set();
+    for (const o of list) {
+        if (ids.has(o.id))
+            errs.push(`duplicate id ${o.id}`);
+        if (fa.has(o.displayName.fa) || en.has(o.displayName.en))
+            errs.push(`duplicate name ${o.id}`);
+        ids.add(o.id);
+        fa.add(o.displayName.fa);
+        en.add(o.displayName.en);
+        if (!o.languages.includes(o.defaultLanguage))
+            errs.push(`${o.id}: defaultLanguage not in languages`);
+        if (o.aiDisclosure !== true)
+            errs.push(`${o.id}: aiDisclosure must be true`);
+        if (o.status === "active" && (!o.sip || !o.stt || !o.tts))
+            errs.push(`${o.id}: active requires sip, stt and tts`);
+    }
+    return errs;
+}
+
+return { ROLE_LABELS, AI_OPERATOR_SEED, validateOperators };
+})();
+M.audio = (() => {
+// Audio library rules: allowed categories (from the project brief) and content sniffing.
+// Which audio formats Novatel can actually play into a call is NOT documented; MP3/WAV are accepted for storage only.
+const AUDIO_CATEGORIES = [
+    "greeting", "org_intro", "services_intro", "loan_terms", "required_documents", "faq",
+    "announcement", "hold", "closing", "out_of_hours", "campaign",
+];
+/** Detects MP3 or WAV by magic bytes; anything else is rejected, whatever the client claims. */
+function detectAudio(b) {
+    if (b.length < 12)
+        return null;
+    const s = (i, n) => String.fromCharCode(...b.slice(i, i + n));
+    if (s(0, 4) === "RIFF" && s(8, 4) === "WAVE")
+        return { mime: "audio/wav", ext: "wav" };
+    if (s(0, 3) === "ID3" || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0))
+        return { mime: "audio/mpeg", ext: "mp3" };
+    return null;
+}
+
+return { AUDIO_CATEGORIES, detectAudio };
+})();
+M.settings = (() => {
+const SETTING_KEYS = ["businessHours", "routingRules", "languagePolicy", "retention"];
+const DEFAULT_LANGUAGE_POLICY = { default: "fa", supported: ["fa", "en"], confirmBelow: 0.8 };
+const bad = (error) => ({ ok: false, error });
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+const isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+const isInt = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+/** Validates and normalises one setting. Nothing is stored unless this says ok. */
+function validateSetting(key, v) {
+    if (key === "businessHours") {
+        if (!isObj(v) || typeof v.timeZone !== "string" || !isObj(v.weekly))
+            return bad("businessHours needs timeZone and weekly");
+        try {
+            new Intl.DateTimeFormat("en", { timeZone: v.timeZone });
+        }
+        catch {
+            return bad("unknown time zone");
+        }
+        const weekly = {};
+        for (const [d, ivs] of Object.entries(v.weekly)) {
+            if (!/^[0-6]$/.test(d) || !Array.isArray(ivs) || ivs.length > 4)
+                return bad(`invalid day "${d}"`);
+            let prevEnd = "";
+            for (const iv of ivs) {
+                if (!Array.isArray(iv) || iv.length !== 2 || !HHMM.test(iv[0]) || !HHMM.test(iv[1]))
+                    return bad(`day ${d}: times must be HH:mm`);
+                if (iv[0] >= iv[1])
+                    return bad(`day ${d}: start must be before end`);
+                if (iv[0] < prevEnd)
+                    return bad(`day ${d}: intervals overlap or are unsorted`);
+                prevEnd = iv[1];
+            }
+            if (ivs.length)
+                weekly[Number(d)] = ivs;
+        }
+        return { ok: true, value: { timeZone: v.timeZone, weekly } };
+    }
+    if (key === "routingRules") {
+        if (!Array.isArray(v) || v.length < 1 || v.length > 50)
+            return bad("routingRules must be a list of 1-50 rules");
+        const ids = new Set();
+        const out = [];
+        for (const r of v) {
+            if (!isObj(r) || typeof r.id !== "string" || !/^[a-z0-9-]{2,40}$/.test(r.id))
+                return bad("rule id must be 2-40 chars of a-z, 0-9, -");
+            if (ids.has(r.id))
+                return bad(`duplicate rule id ${r.id}`);
+            ids.add(r.id);
+            if (!isInt(r.priority, -1000, 1000))
+                return bad(`${r.id}: priority must be an integer between -1000 and 1000`);
+            if (!isObj(r.match) || !isObj(r.action))
+                return bad(`${r.id}: match and action are required`);
+            const m = r.match, allowed = ["intent", "wantsHuman", "outOfHours", "aiUnavailable", "lowConfidence"];
+            for (const k of Object.keys(m))
+                if (!allowed.includes(k))
+                    return bad(`${r.id}: unknown condition "${k}"`);
+            for (const k of ["wantsHuman", "outOfHours", "aiUnavailable", "lowConfidence"])
+                if (k in m && typeof m[k] !== "boolean")
+                    return bad(`${r.id}: ${k} must be true/false`);
+            if ("intent" in m && (!Array.isArray(m.intent) || m.intent.length < 1 || m.intent.length > 10 || !m.intent.every((x) => typeof x === "string" && /^[a-z_]{2,30}$/.test(x))))
+                return bad(`${r.id}: intent must be 1-10 names like "services"`);
+            const a = r.action;
+            if (a.type === "ai") {
+                if (!["general", "services", "followup", "support"].includes(String(a.role)))
+                    return bad(`${r.id}: unknown AI role`);
+            }
+            else if (a.type === "human") {
+                if (typeof a.queue !== "string" || !/^[a-z0-9-]{2,40}$/.test(a.queue))
+                    return bad(`${r.id}: human queue name is invalid`);
+            }
+            else if (a.type !== "out_of_hours")
+                return bad(`${r.id}: unknown action type`);
+            out.push({ id: r.id, priority: r.priority, match: m, action: a });
+        }
+        return { ok: true, value: out };
+    }
+    if (key === "languagePolicy") {
+        const L = /^[a-z]{2}$/;
+        if (!isObj(v) || typeof v.default !== "string" || !L.test(v.default) || !Array.isArray(v.supported) || v.supported.length < 1 || v.supported.length > 20 || !v.supported.every((x) => typeof x === "string" && L.test(x)))
+            return bad("languagePolicy needs a 2-letter default and a list of 2-letter supported languages");
+        if (!v.supported.includes(v.default))
+            return bad("the default language must be among the supported ones");
+        if (typeof v.confirmBelow !== "number" || v.confirmBelow < 0 || v.confirmBelow > 1)
+            return bad("confirmBelow must be between 0 and 1");
+        return { ok: true, value: { default: v.default, supported: [...new Set(v.supported)], confirmBelow: v.confirmBelow } };
+    }
+    if (key === "retention") {
+        if (!isObj(v))
+            return bad("retention must be an object");
+        const e = v.eventsDays ?? null, a = v.auditDays ?? null;
+        if (e !== null && !isInt(e, 30, 3650))
+            return bad("eventsDays must be empty or 30-3650");
+        if (a !== null && !isInt(a, 90, 3650))
+            return bad("auditDays must be empty or 90-3650");
+        return { ok: true, value: { eventsDays: e, auditDays: a } };
+    }
+    return bad("unknown setting");
+}
+
+return { SETTING_KEYS, DEFAULT_LANGUAGE_POLICY, validateSetting };
+})();
+M.agent = (() => {
+const {chooseLanguage} = M.language;
+const {decideTurn} = M.ai;
+const NAMES = { fa: "فارسی", en: "English" };
+/** Built-in phrases. A language without an entry here cannot be spoken: the operator hands the call to a human instead. */
+const PHRASES = {
+    fa: {
+        greeting: (n, org) => `سلام، من ${n} هستم، دستیار هوشمند ${org}. من یک سیستم هوش مصنوعی‌ام.`,
+        reprompt: "متأسفم، متوجه نشدم. لطفاً دوباره و واضح‌تر بفرمایید.",
+        handoff: "برای این موضوع بهتر است با یکی از همکاران ما صحبت کنید. لطفاً چند لحظه منتظر بمانید تا تماس را منتقل کنم.",
+        confirm: (l) => `می‌خواهید مکالمه را به زبان ${l} ادامه دهیم؟`,
+    },
+    en: {
+        greeting: (n, org) => `Hello, this is ${n}, the AI assistant of ${org}. I am an automated system.`,
+        reprompt: "Sorry, I did not catch that. Could you please say it again?",
+        handoff: "For this, it is best to speak with one of our colleagues. Please hold for a moment while I transfer your call.",
+        confirm: (l) => `Would you like to continue in ${l}?`,
+    },
+};
+const FALLBACK_ORG = { fa: "سازمان", en: "our organization" };
+class ConversationSession {
+    c;
+    lang;
+    pendingLang = null;
+    turns = 0;
+    failures = 0;
+    silences = 0;
+    done = false;
+    handoffReason = null;
+    answers = [];
+    log = [];
+    constructor(c) {
+        this.c = c;
+        const langs = c.operator.languages.filter((l) => c.policy.supported.includes(l) && PHRASES[l]);
+        const pref = c.customerPreferredLanguage;
+        this.lang = pref && langs.includes(pref) ? pref : langs.includes(c.policy.default) ? c.policy.default : langs[0] ?? c.policy.default;
+    }
+    say(kind, text, language = this.lang, answerId) {
+        this.log.push({ who: "ai", text, language });
+        return { type: "speak", kind, language, text, ...(answerId ? { answerId } : {}) };
+    }
+    handoff(reason) {
+        this.done = true;
+        this.handoffReason = reason;
+        const p = PHRASES[this.lang];
+        return [...(p ? [this.say("handoff_notice", p.handoff)] : []), { type: "handoff", reason, queue: this.c.handoffQueue ?? "human-general" }];
+    }
+    /** First actions of the call: greeting that discloses the AI, then the recording notice if configured. */
+    start() {
+        const p = PHRASES[this.lang];
+        if (!p || this.c.operator.status === "disabled")
+            return this.handoff("operator cannot speak any supported language");
+        const name = this.c.operator.displayName[this.lang] ?? this.c.operator.displayName.en;
+        const out = [this.say("greeting", p.greeting(name, this.c.orgName ?? FALLBACK_ORG[this.lang] ?? "our organization"))];
+        const rn = this.c.recordingNotice?.[this.lang];
+        if (rn)
+            out.push(this.say("recording_notice", rn));
+        return out;
+    }
+    /** Processes one caller utterance (already transcribed and classified). */
+    handle(u) {
+        if (this.done)
+            return [];
+        this.turns++;
+        this.log.push({ who: "caller", text: u.text, language: this.lang });
+        if (this.turns > (this.c.maxTurns ?? 20))
+            return this.handoff("max turns reached");
+        const p = PHRASES[this.lang];
+        if (!u.text.trim()) {
+            if (++this.silences >= 2)
+                return this.handoff("no input");
+            return [this.say("reprompt", p.reprompt)];
+        }
+        this.silences = 0;
+        if (this.pendingLang) {
+            const target = this.pendingLang;
+            this.pendingLang = null;
+            if (u.confirmation === true)
+                this.lang = target; // otherwise stay in the current language
+        }
+        else if (u.language && u.language.language.split(/[-_]/)[0] !== this.lang) {
+            const d = chooseLanguage({ policy: this.c.policy, operatorLanguages: this.c.operator.languages.filter((l) => PHRASES[l]), customerPreferred: this.c.customerPreferredLanguage, detected: u.language });
+            if (d.action === "handoff")
+                return this.handoff(d.reason);
+            if (d.action === "confirm" && d.language !== this.lang) {
+                this.pendingLang = d.language;
+                return [this.say("confirm_language", PHRASES[d.language].confirm(NAMES[d.language] ?? d.language), d.language)];
+            }
+            if (d.action === "proceed")
+                this.lang = d.language;
+        }
+        if (u.wantsHuman)
+            return this.handoff("caller asked for a person");
+        const dec = decideTurn({ intent: u.intent, confidence: u.confidence, language: this.lang, kb: this.c.kb, threshold: this.c.confidenceThreshold });
+        if (dec.type === "answer") {
+            this.failures = 0;
+            this.answers.push(dec.answerId);
+            return [this.say("answer", dec.text, this.lang, dec.answerId)];
+        }
+        // not understood: ask again, but only up to the limit; every other reason goes to a human at once
+        if (dec.reason === "low confidence" || dec.reason === "intent not understood") {
+            if (++this.failures >= (this.c.maxFailures ?? 2))
+                return this.handoff(dec.reason);
+            return [this.say("reprompt", PHRASES[this.lang].reprompt)];
+        }
+        return this.handoff(dec.reason);
+    }
+    summary() {
+        return {
+            outcome: this.handoffReason ? "handed_to_human" : this.answers.length ? "resolved_by_ai" : "in_progress",
+            handoffReason: this.handoffReason, language: this.lang, turns: this.turns, answerIds: [...this.answers], transcript: [...this.log],
+        };
+    }
+}
+/** One full audio turn: speech -> text -> understanding -> decision -> speech. Providers are injected. */
+async function audioTurn(p) {
+    const heard = await p.stt.transcribe(p.audio, p.language);
+    const understood = await p.nlu.classify(heard.text, p.language);
+    const actions = p.session.handle({ ...understood, text: heard.text });
+    const spoken = [];
+    for (const a of actions)
+        if (a.type === "speak")
+            spoken.push({ action: a, audio: await p.tts.synthesize(a.text, a.language, p.voiceId) });
+    return { actions, spoken };
+}
+
+return { PHRASES, ConversationSession, audioTurn };
+})();</script>
+<script>/* In-browser demo backend. It mirrors the server's API (src/app.ts) and reuses the SAME pure modules
+   (calls, routing, language, agent, settings, reports, auth permissions, phone, audio) compiled from src/.
+   Data lives in memory only and there is no Novatel connection. */
+const D = (() => {
+  const { assembleCalls, tasksForMissedCalls } = M.calls, { summarize } = M.reports, { normalizePhone } = M.phone;
+  const { can, PERMISSIONS } = M.auth, { AI_OPERATOR_SEED } = M.operators, { detectAudio, AUDIO_CATEGORIES } = M.audio;
+  const { DEFAULT_RULES, route } = M.routing, { DEFAULT_LANGUAGE_POLICY, SETTING_KEYS, validateSetting } = M.settings;
+  const { ConversationSession } = M.agent, { decideTurn } = M.ai;
+  const TZ = "Asia/Tehran", PW = "demo-pass-1234";
+  const uid = () => (crypto.randomUUID ? crypto.randomUUID() : "id-" + Math.random().toString(16).slice(2) + Date.now().toString(16));
+  const iso = (d = new Date()) => d.toISOString();
+  const S = { users: [], sessions: new Map(), customers: [], notes: [], noteSeq: 1, events: [], tasks: [], kb: [], kbHist: {}, audio: [], audioFiles: {}, settings: {}, audit: [], presence: new Map(), streams: [], sims: new Map(), seen: new Set() };
+  const stamp = (d) => new Intl.DateTimeFormat("sv-SE", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).format(d);
+  const log = (u, action, detail) => S.audit.push({ at: iso(), action, detail: { by: u ? u.username : null, ...(detail || {}) } });
+  const J = (status, body) => ({ status, kind: "json", body });
+  const pub = (u) => ({ id: u.id, username: u.username, displayName: u.displayName, role: u.role, extension: u.extension, active: u.active, createdAt: u.createdAt });
+  const mask = (n) => (n ? (n.length > 6 ? n.slice(0, 4) + "***" + n.slice(-3) : "***") : n);
+  const LANG = /^[a-z]{2}(-[A-Za-z]{2})?$/;
+
+  function addUser(username, displayName, role, extension, password) {
+    const u = { id: uid(), username, displayName, role, extension: extension || null, active: true, password, createdAt: iso() };
+    S.users.push(u); return u;
+  }
+  // ---- events -> calls ----
+  function ingest(b) {
+    const ev = {
+      dedupeKey: [b.callID, b.linkedId || "", b.eventType, b.state || "", b.eventTime || ""].join("|"), receivedAt: new Date(),
+      eventTime: b.eventTime ? M.webhook.parseEventTime(b.eventTime) : null, raw: b, callID: String(b.callID), linkedId: b.linkedId ? String(b.linkedId) : null,
+      eventType: b.eventType, state: b.state || null, direction: b.direction || null,
+      sourceNorm: b.source ? normalizePhone(b.source) : null, destinationNorm: b.destination ? normalizePhone(b.destination) : null,
+      recFile: b.rec_file || null, duration: typeof b.duration === "number" ? b.duration : null, sourceIp: null,
+    };
+    if (S.seen.has(ev.dedupeKey)) return false;
+    S.seen.add(ev.dedupeKey); S.events.push(ev); syncTasks();
+    if (b.eventType === "ringing" && b.direction === "in") {
+      const to = b.destination ? normalizePhone(b.destination) : null, from = b.source ? normalizePhone(b.source) : null;
+      incoming({ callKey: b.linkedId || b.callID, from, to, customer: from ? customerByPhone(from) : null, at: iso() }, to);
+    }
+    broadcast("data: changed\n\n"); return true;
+  }
+  const calls = () => assembleCalls(S.events).sort((a, b) => ((b.startedAt && b.startedAt.getTime()) || 0) - ((a.startedAt && a.startedAt.getTime()) || 0));
+  function syncTasks() {
+    const have = new Set(S.tasks.map((t) => t.callKey));
+    for (const t of tasksForMissedCalls(calls(), have)) S.tasks.push({ ...t, assignedTo: null });
+    return S.tasks;
+  }
+  const customerByPhone = (p) => S.customers.find((c) => c.phones.includes(p)) || null;
+  const opKey = (c) => (c.direction === "out" ? c.from : c.to);
+  function broadcast(text) { for (const s of S.streams) s.send(text); }
+  function incoming(payload, toExt) {
+    const t = S.streams.filter((s) => s.user.extension && s.user.extension === toExt);
+    const list = t.length ? t : S.streams.filter((s) => s.user.role !== "viewer");
+    for (const s of list) s.send("event: incoming\ndata: " + JSON.stringify(payload) + "\n\n");
+  }
+  function closeStreams(userId) { S.streams = S.streams.filter((s) => { if (s.user.id === userId) { s.close(); return false; } return true; }); }
+
+  // ---- demo controls (what Novatel's webhook would send) ----
+  let last = null, n = 100;
+  function simulate(kind) {
+    const now = () => stamp(new Date()).replace(" ", " ") + "Z".replace("Z", "");
+    const ts = () => new Date().toISOString().slice(0, 19).replace("T", " ") + "Z";
+    if (kind === "ring101" || kind === "ring102") {
+      const to = kind === "ring101" ? "101" : "102", known = kind === "ring101";
+      last = { key: "demo" + ++n, to, src: known ? "09123456781" : "0912" + (1000000 + Math.floor(Math.random() * 8999999)) };
+      ingest({ callID: last.key, linkedId: last.key, source: last.src, destination: to, direction: "in", eventType: "ringing", eventTime: ts() }); return last;
+    }
+    if (!last) return null;
+    const base = { callID: last.key, linkedId: last.key, source: last.src, destination: last.to, direction: "in" };
+    if (kind === "answer") ingest({ ...base, eventType: "answer", state: "answered", eventTime: ts() });
+    if (kind === "hangup") ingest({ ...base, eventType: "hangup", state: "answered", eventTime: ts(), rec_file: "demo-" + last.key + ".mp3" });
+    if (kind === "miss") ingest({ ...base, eventType: "hangup", state: "missed", eventTime: ts() });
+    return last;
+  }
+
+  // ---- seed ----
+  function seed() {
+    S.users = []; S.customers = []; S.events = []; S.tasks = []; S.kb = []; S.audit = []; S.notes = []; S.seen = new Set();
+    addUser("admin", "مدیرکل نمایشی", "admin", null, PW); addUser("sup", "محمد سرپرست", "supervisor", null, PW);
+    addUser("sara", "سارا احمدی", "operator", "101", PW); addUser("reza", "رضا کریمی", "operator", "102", PW); addUser("view1", "گزارش‌گیر", "viewer", null, PW);
+    S.customers.push({ id: uid(), name: "رضا محمدی", phones: ["989123456781"], note: "مشتری آزمایشی؛ ترجیح تماس صبح", createdAt: iso(), updatedAt: iso() });
+    S.customers.push({ id: uid(), name: "Sara Khan", phones: ["442079460958"], note: "English speaker", createdAt: iso(), updatedAt: iso() });
+    const mk = (intent, language, text, status) => { const e = { id: uid(), intent, language, text, status, version: 1, updatedAt: iso(), approvedAt: status === "approved" ? iso() : null }; S.kb.push(e); };
+    mk("services", "fa", "خدمات ما شامل مشاوره، ثبت درخواست و پیگیری پرونده است.", "approved");
+    mk("services", "en", "Our services include consulting, request registration and case follow-up.", "approved");
+    mk("followup", "fa", "برای پیگیری پرونده شماره پیگیری خود را اعلام کنید.", "draft");
+    const t0 = Date.now();
+    const call = (k, to, src, minsAgo, ring, talk, miss) => {
+      const T = (sec) => new Date(t0 - minsAgo * 60000 + sec * 1000).toISOString().slice(0, 19).replace("T", " ") + "Z";
+      const base = { callID: k, linkedId: k, source: src, destination: to, direction: "in" };
+      ingest({ ...base, eventType: "ringing", eventTime: T(0) });
+      if (miss) ingest({ ...base, eventType: "hangup", state: "missed", eventTime: T(28) });
+      else { ingest({ ...base, eventType: "answer", state: "answered", eventTime: T(ring) }); ingest({ ...base, eventType: "hangup", state: "answered", eventTime: T(ring + talk), rec_file: "rec-" + k + ".mp3" }); }
+    };
+    call("c1", "101", "09123456781", 95, 8, 95); call("c2", "101", "09305550001", 80, 15, 40); call("c3", "102", "09125550002", 70, 12, 160);
+    call("c4", "102", "+442079460958", 55, 5, 70); call("c5", "101", "09125550003", 40, 0, 0, true); call("c6", "102", "09125550004", 25, 0, 0, true);
+    S.audit = []; log(null, "demo.seed");
+  }
+  seed();
+
+  // ---- router ----
+  async function api(req) {
+    const url = new URL(req.url, "http://demo"), path = url.pathname, method = (req.method || "GET").toUpperCase();
+    const q = url.searchParams, hdr = req.headers || {};
+    const jbody = () => { try { return JSON.parse(req.body ? new TextDecoder().decode(req.body) : "null"); } catch { return null; } };
+    if (method === "POST" && path === "/api/login") {
+      const b = jbody() || {}, u = S.users.find((x) => x.username.toLowerCase() === String(b.username || "").toLowerCase());
+      if (!u || !u.active || u.password !== b.password) { S.audit.push({ at: iso(), action: "login.failed", detail: { username: b.username || null } }); return J(401, { error: "invalid_credentials" }); }
+      const token = uid() + uid(); S.sessions.set(token, u.id); log(u, "login");
+      D.lastLogin = { u: u.username, p: b.password };
+      return J(200, { token, user: pub(u), permissions: PERMISSIONS[u.role] });
+    }
+    const m = /^Bearer (.+)$/.exec(hdr.Authorization || hdr.authorization || "");
+    const token = m && m[1], user = token && S.users.find((x) => x.id === S.sessions.get(token) && x.active);
+    if (!user) return J(401, { error: "unauthorized" });
+    const need = (p) => (can(user.role, p) ? null : J(403, { error: "forbidden", need: p }));
+    let f;
+    if (method === "POST" && path === "/api/logout") { S.sessions.delete(token); S.presence.delete(user.id); closeStreams(user.id); return J(200, { ok: true }); }
+    if (method === "GET" && path === "/api/me") return J(200, { user: pub(user), permissions: PERMISSIONS[user.role], presence: S.presence.get(user.id) || null });
+    if (method === "PUT" && path === "/api/me/presence") {
+      const b = jbody(); if (!b || !["available", "busy", "break", "offline"].includes(String(b.status))) return J(400, { error: "invalid status" });
+      S.presence.set(user.id, { status: b.status, at: iso() }); broadcast("data: changed\n\n"); return J(200, { ok: true });
+    }
+    if (method === "POST" && path === "/api/me/password") {
+      const b = jbody() || {};
+      if (b.current !== user.password) return J(403, { error: "wrong_current_password" });
+      if (String(b.newPassword || "").length < 10 || b.newPassword === b.current) return J(400, { error: "new password must be at least 10 characters and different" });
+      user.password = b.newPassword; for (const [t, id] of [...S.sessions]) if (id === user.id && t !== token) S.sessions.delete(t);
+      log(user, "password.change"); return J(200, { ok: true });
+    }
+    if (method === "GET" && path === "/api/presence") {
+      if ((f = need("operators.view"))) return f;
+      return J(200, { presence: S.users.filter((u) => u.active && u.role !== "viewer").map((u) => ({ id: u.id, name: u.displayName, role: u.role, extension: u.extension, status: (S.presence.get(u.id) || {}).status || "offline", at: (S.presence.get(u.id) || {}).at || null })) });
+    }
+    // users
+    if (path === "/api/users" && method === "GET") { if ((f = need("users.manage"))) return f; return J(200, { users: S.users.map(pub) }); }
+    if (path === "/api/users" && method === "POST") {
+      if ((f = need("users.manage"))) return f;
+      const b = jbody() || {}, ext = b.extension ? String(b.extension) : null;
+      if (!/^[A-Za-z0-9._-]{3,40}$/.test(b.username || "") || !String(b.displayName || "").trim() || !["admin", "supervisor", "operator", "viewer"].includes(b.role) || String(b.password || "").length < 10 || (ext && !/^\d{2,15}$/.test(ext))) return J(400, { error: "invalid user" });
+      if (S.users.some((u) => u.username.toLowerCase() === b.username.toLowerCase())) return J(409, { error: "username taken" });
+      const u = addUser(b.username, String(b.displayName).trim(), b.role, ext, b.password); log(user, "user.create", { id: u.id, role: u.role }); return J(201, { user: pub(u) });
+    }
+    let mm;
+    if ((mm = /^\/api\/users\/([\w-]+)$/.exec(path)) && method === "PUT") {
+      if ((f = need("users.manage"))) return f;
+      const t = S.users.find((u) => u.id === mm[1]); if (!t) return J(404, { error: "not_found" });
+      const b = jbody() || {}, p = {};
+      if (b.displayName !== undefined) p.displayName = String(b.displayName).trim();
+      if (b.role !== undefined) { if (!["admin", "supervisor", "operator", "viewer"].includes(b.role)) return J(400, { error: "invalid role" }); p.role = b.role; }
+      if (b.extension !== undefined) { if (b.extension && !/^\d{2,15}$/.test(String(b.extension))) return J(400, { error: "invalid extension" }); p.extension = b.extension ? String(b.extension) : null; }
+      if (b.active !== undefined) p.active = !!b.active;
+      if (b.password !== undefined) { if (String(b.password).length < 10) return J(400, { error: "password too short" }); p.password = String(b.password); }
+      const loses = t.role === "admin" && ((p.role && p.role !== "admin") || p.active === false);
+      if (loses && S.users.filter((u) => u.role === "admin" && u.active).length <= 1) return J(409, { error: "at least one active admin is required" });
+      Object.assign(t, p);
+      if (p.active === false || p.password || p.role) { for (const [tk, id] of [...S.sessions]) if (id === t.id) S.sessions.delete(tk); closeStreams(t.id); }
+      log(user, "user.update", { id: t.id, fields: Object.keys(p) }); return J(200, { user: pub(t) });
+    }
+    // status / calls / tasks
+    if (method === "GET" && path === "/api/status") {
+      if ((f = need("calls.view"))) return f;
+      const last = S.events.reduce((a, e) => (!a || e.receivedAt > a ? e.receivedAt : a), null);
+      return J(200, { novatelConfigured: false, clickToDialConfigured: false, webhookEvents: S.events.length, lastEventAt: last, storage: "memory", timeZone: TZ });
+    }
+    if (method === "GET" && path === "/api/calls") {
+      if ((f = need("calls.view"))) return f;
+      const byExt = new Map(S.users.filter((u) => u.extension).map((u) => [u.extension, u.displayName])), pii = user.role !== "viewer";
+      return J(200, { calls: calls().slice(0, 200).map((c) => ({ ...c, from: pii ? c.from : mask(c.from), recFile: can(user.role, "recordings.listen") ? c.recFile : null, operator: opKey(c) ? byExt.get(opKey(c)) || null : null, customer: pii && c.from ? (customerByPhone(c.from) || {}).name || null : null })) });
+    }
+    if (method === "GET" && path === "/api/tasks") {
+      if ((f = need("calls.view"))) return f;
+      const names = new Map(S.users.map((u) => [u.id, u.displayName]));
+      return J(200, { tasks: syncTasks().map((t) => ({ ...t, customerNumber: user.role === "viewer" ? mask(t.customerNumber) : t.customerNumber, assignedName: t.assignedTo ? names.get(t.assignedTo) || null : null })) });
+    }
+    if (method === "POST" && path.startsWith("/api/tasks/")) {
+      if ((f = need("tasks.manage"))) return f;
+      const key = decodeURIComponent(path.slice(11)), t = S.tasks.find((x) => x.callKey === key), b = jbody() || {};
+      if (!t) return J(404, { error: "not_found" });
+      if (b.assignToMe) { t.assignedTo = user.id; log(user, "task.assign", { key }); }
+      if (b.status !== undefined) { if (!["open", "done", "not_followed"].includes(String(b.status))) return J(400, { error: "invalid status" }); t.status = b.status; log(user, "task.status", { key, status: b.status }); }
+      return J(200, { task: t });
+    }
+    if (method === "GET" && path === "/api/operators") { if ((f = need("operators.view"))) return f; return J(200, { operators: AI_OPERATOR_SEED }); }
+    if (method === "GET" && path === "/api/audit") { if ((f = need("audit.view"))) return f; return J(200, { audit: S.audit.slice(-200) }); }
+    if (method === "GET" && path === "/api/stream") return { status: 200, kind: "stream", user };
+    // customers + notes
+    const phones = (xs) => { if (!Array.isArray(xs)) return null; const o = xs.map((x) => normalizePhone(String(x))); return o.every(Boolean) ? [...new Set(o)] : null; };
+    if (path === "/api/customers" && method === "GET") {
+      if ((f = need("customers.view"))) return f;
+      const s = (q.get("q") || "").trim(), qn = normalizePhone(s), key = qn && /^\d{6,}$/.test(qn) ? qn : s.toLowerCase();
+      return J(200, { customers: s.length >= 2 ? S.customers.filter((c) => c.name.toLowerCase().includes(key) || c.phones.some((p) => p.includes(key))).slice(0, 30) : [] });
+    }
+    if (path === "/api/customers" && method === "POST") {
+      if ((f = need("customers.write"))) return f;
+      const b = jbody() || {}, ph = phones(b.phones);
+      if (!String(b.name || "").trim() || String(b.name).length > 120 || !ph || !ph.length || String(b.note || "").length > 2000) return J(400, { error: "invalid customer" });
+      if (ph.some((p) => customerByPhone(p))) return J(409, { error: "phone already belongs to a customer" });
+      const c = { id: uid(), name: String(b.name).trim(), phones: ph.sort(), note: String(b.note || ""), createdAt: iso(), updatedAt: iso() }; S.customers.push(c); log(user, "customer.create", { id: c.id }); return J(201, { customer: c });
+    }
+    if ((mm = /^\/api\/customers\/([\w-]+)$/.exec(path))) {
+      const c = S.customers.find((x) => x.id === mm[1]);
+      if (method === "GET") { if ((f = need("customers.view"))) return f; if (!c) return J(404, { error: "not_found" }); return J(200, { customer: c, calls: calls().filter((x) => x.from && c.phones.includes(x.from)).slice(0, 30), notes: S.notes.filter((n) => n.customerId === c.id).slice(-100).reverse() }); }
+      if (method === "PUT") {
+        if ((f = need("customers.write"))) return f; if (!c) return J(404, { error: "not_found" });
+        const b = jbody() || {};
+        if (b.name !== undefined) { if (!String(b.name).trim() || String(b.name).length > 120) return J(400, { error: "invalid name" }); c.name = String(b.name).trim(); }
+        if (b.note !== undefined) { if (String(b.note).length > 2000) return J(400, { error: "note too long" }); c.note = String(b.note); }
+        if (b.phones !== undefined) { const ph = phones(b.phones); if (!ph || !ph.length) return J(400, { error: "invalid phones" }); if (ph.some((p) => { const o = customerByPhone(p); return o && o.id !== c.id; })) return J(409, { error: "phone already belongs to another customer" }); c.phones = ph.sort(); }
+        c.updatedAt = iso(); log(user, "customer.update", { id: c.id }); return J(200, { customer: c });
+      }
+    }
+    if ((mm = /^\/api\/calls\/([^/]+)\/notes$/.exec(path))) {
+      if ((f = need(method === "POST" ? "notes.write" : "customers.view"))) return f;
+      const key = decodeURIComponent(mm[1]), call = calls().find((c) => c.callKey === key);
+      if (!call) return J(404, { error: "call_not_found" });
+      if (method === "GET") return J(200, { notes: S.notes.filter((x) => x.callKey === key) });
+      const b = jbody() || {};
+      if (!String(b.text || "").trim() || String(b.text).length > 2000 || !["resolved", "needs_followup", "transferred", "no_answer", "wrong_number", "other"].includes(b.outcome)) return J(400, { error: "invalid note" });
+      let cid = null; if (b.customerId) { if (!S.customers.some((c) => c.id === b.customerId)) return J(400, { error: "unknown customer" }); cid = b.customerId; }
+      const note = { id: S.noteSeq++, callKey: key, customerId: cid, userId: user.id, userName: user.displayName, text: String(b.text).trim(), outcome: b.outcome, at: iso() }; S.notes.push(note);
+      if (b.outcome === "needs_followup") { let t = S.tasks.find((x) => x.callKey === key); if (!t) { t = { callKey: key, customerNumber: call.from, lineNumber: call.to, status: "open", createdAt: new Date() }; S.tasks.push(t); } t.assignedTo = user.id; }
+      log(user, "call.note", { key, outcome: b.outcome }); broadcast("data: changed\n\n"); return J(201, { note });
+    }
+    // knowledge base
+    if (path === "/api/kb" && method === "GET") { if ((f = need("kb.view"))) return f; return J(200, { entries: S.kb }); }
+    if (path === "/api/kb" && method === "POST") {
+      if ((f = need("kb.edit"))) return f; const b = jbody() || {};
+      if (!/^[a-z_]{2,40}$/.test(b.intent || "") || !LANG.test(b.language || "") || !String(b.text || "").trim() || b.text.length > 2000) return J(400, { error: "invalid entry" });
+      const e = { id: uid(), intent: b.intent, language: b.language, text: b.text.trim(), status: "draft", version: 1, updatedAt: iso(), approvedAt: null }; S.kb.push(e); log(user, "kb.create", { id: e.id }); return J(201, { entry: e });
+    }
+    if ((mm = /^\/api\/kb\/([\w-]+)(?:\/(approve|retire|history))?$/.exec(path))) {
+      const e = S.kb.find((x) => x.id === mm[1]); if (!e) return J(404, { error: "not_found" });
+      if (method === "GET" && mm[2] === "history") { if ((f = need("kb.view"))) return f; return J(200, { history: S.kbHist[e.id] || [] }); }
+      if (method === "PUT" && !mm[2]) {
+        if ((f = need("kb.edit"))) return f; const b = jbody() || {}; if (!String(b.text || "").trim() || b.text.length > 2000) return J(400, { error: "invalid text" });
+        (S.kbHist[e.id] = S.kbHist[e.id] || []).push({ version: e.version, text: e.text, at: e.updatedAt }); Object.assign(e, { text: b.text.trim(), version: e.version + 1, status: "draft", approvedAt: null, updatedAt: iso() }); log(user, "kb.update", { id: e.id }); return J(200, { entry: e });
+      }
+      if (method === "POST" && mm[2] === "approve") { if ((f = need("kb.approve"))) return f; if (e.status !== "draft") return J(409, { error: "only drafts can be approved" }); e.status = "approved"; e.approvedAt = iso(); log(user, "kb.approve", { id: e.id }); return J(200, { entry: e }); }
+      if (method === "POST" && mm[2] === "retire") { if ((f = need("kb.approve"))) return f; e.status = "retired"; e.approvedAt = null; log(user, "kb.retire", { id: e.id }); return J(200, { entry: e }); }
+    }
+    const kbA = () => S.kb.map((e) => ({ id: e.id, intent: e.intent, language: e.language, text: e.text, approved: e.status === "approved" }));
+    if (path === "/api/ai/decide" && method === "POST") {
+      if ((f = need("ai.decide"))) return f; const b = jbody() || {};
+      if (typeof b.confidence !== "number" || !LANG.test(b.language || "")) return J(400, { error: "invalid input" });
+      return J(200, { decision: decideTurn({ intent: b.intent == null ? null : b.intent, confidence: b.confidence, language: b.language, kb: kbA() }) });
+    }
+    if (path === "/api/ai/sim" && method === "POST") {
+      if ((f = need("ai.decide"))) return f; const b = jbody() || {}, policy = S.settings.languagePolicy || DEFAULT_LANGUAGE_POLICY;
+      const sum = (x) => ({ ...x.summary(), simulation: true });
+      if (!b.sessionId) {
+        const op = AI_OPERATOR_SEED.find((o) => o.id === b.operatorId) || AI_OPERATOR_SEED[0];
+        const sess = new ConversationSession({ operator: op, policy, kb: kbA(), customerPreferredLanguage: typeof b.language === "string" && LANG.test(b.language) ? b.language : null });
+        const id = uid(); S.sims.set(id, { s: sess, owner: user.id }); return J(200, { sessionId: id, actions: sess.start(), summary: sum(sess) });
+      }
+      const cur = S.sims.get(String(b.sessionId)); if (!cur || cur.owner !== user.id) return J(404, { error: "session_not_found" });
+      const u = b.utterance;
+      if (!u || typeof u.text !== "string" || u.text.length > 1000 || (u.intent != null && !/^[a-z_]{2,40}$/.test(String(u.intent))) || typeof u.confidence !== "number" || u.confidence < 0 || u.confidence > 1) return J(400, { error: "invalid utterance" });
+      const nlu = { text: u.text, intent: u.intent == null ? null : u.intent, confidence: u.confidence, wantsHuman: !!u.wantsHuman, language: u.language && LANG.test(String(u.language.language)) && typeof u.language.confidence === "number" ? { language: u.language.language, confidence: u.language.confidence } : undefined, confirmation: typeof u.confirmation === "boolean" ? u.confirmation : null };
+      return J(200, { sessionId: b.sessionId, actions: cur.s.handle(nlu), summary: sum(cur.s) });
+    }
+    // audio
+    if (path === "/api/audio" && method === "GET") { if ((f = need("audio.view"))) return f; return J(200, { audio: S.audio, categories: AUDIO_CATEGORIES }); }
+    if (path === "/api/audio" && method === "POST") {
+      if ((f = need("audio.manage"))) return f;
+      const title = (q.get("title") || "").trim(), category = q.get("category") || "", language = q.get("language") || "", rep = q.get("replace"), prev = rep ? S.audio.find((a) => a.id === rep) : null;
+      if (rep && !prev) return J(404, { error: "not_found" });
+      if (!prev && (!title || title.length > 120 || !AUDIO_CATEGORIES.includes(category) || !LANG.test(language))) return J(400, { error: "invalid metadata" });
+      const buf = new Uint8Array(req.body || new ArrayBuffer(0)); if (buf.length > 10 * 1024 * 1024) return J(413, { error: "file too large (max 10 MB)" });
+      const kind = detectAudio(buf); if (!kind) return J(415, { error: "only MP3 or WAV audio is accepted" });
+      const id = prev ? prev.id : uid(), version = (prev ? prev.version : 0) + 1, at = iso();
+      (S.audioFiles[id] = S.audioFiles[id] || {})[version] = { data: buf.slice().buffer, mime: kind.mime };
+      let meta; if (prev) { Object.assign(prev, { version, mime: kind.mime, size: buf.length, updatedAt: at, files: [...prev.files, id + "-v" + version + "." + kind.ext] }); meta = prev; }
+      else { meta = { id, title, category, language, version, files: [id + "-v1." + kind.ext], mime: kind.mime, size: buf.length, active: false, createdAt: at, updatedAt: at }; S.audio.push(meta); }
+      log(user, "audio.upload", { id, version }); return J(201, { audio: meta });
+    }
+    if ((mm = /^\/api\/audio\/([\w-]+)\/(file|active)$/.exec(path))) {
+      const a = S.audio.find((x) => x.id === mm[1]); if (!a) return J(404, { error: "not_found" });
+      if (mm[2] === "file" && method === "GET") { if ((f = need("audio.view"))) return f; const v = Number(q.get("v") || a.version), fl = (S.audioFiles[a.id] || {})[v]; if (!fl) return J(404, { error: "version_not_found" }); return { status: 200, kind: "bin", mime: fl.mime, body: fl.data.slice(0) }; }
+      if (mm[2] === "active" && method === "POST") { if ((f = need("audio.manage"))) return f; const b = jbody() || {}; if (typeof b.active !== "boolean") return J(400, { error: "invalid input" }); a.active = b.active; a.updatedAt = iso(); return J(200, { audio: a }); }
+    }
+    // settings
+    const sv = () => ({ businessHours: S.settings.businessHours || null, routingRules: S.settings.routingRules || DEFAULT_RULES, routingRulesAreDefault: !S.settings.routingRules, languagePolicy: S.settings.languagePolicy || DEFAULT_LANGUAGE_POLICY, retention: S.settings.retention || { eventsDays: null, auditDays: null } });
+    if (method === "GET" && path === "/api/settings") { if ((f = need("settings.view"))) return f; return J(200, sv()); }
+    if ((mm = /^\/api\/settings\/(\w+)$/.exec(path)) && (method === "PUT" || method === "DELETE")) {
+      if ((f = need("settings.manage"))) return f; if (!SETTING_KEYS.includes(mm[1])) return J(404, { error: "unknown setting" });
+      if (method === "DELETE") { delete S.settings[mm[1]]; log(user, "settings.reset", { key: mm[1] }); return J(200, sv()); }
+      const v = validateSetting(mm[1], jbody()); if (!v.ok) return J(400, { error: v.error }); S.settings[mm[1]] = v.value; log(user, "settings.update", { key: mm[1] }); return J(200, sv());
+    }
+    if (method === "POST" && path === "/api/routing/test") {
+      if ((f = need("settings.view"))) return f; const b = jbody() || {}, at = b.at ? new Date(b.at) : new Date(); if (isNaN(at.getTime())) return J(400, { error: "invalid time" });
+      const r = route({ now: at, intent: b.intent == null ? null : b.intent, wantsHuman: !!b.wantsHuman, aiAvailable: b.aiAvailable !== false, aiConfidence: typeof b.aiConfidence === "number" ? b.aiConfidence : null, hours: S.settings.businessHours || null }, S.settings.routingRules || DEFAULT_RULES);
+      return J(200, { ...r, businessHoursConfigured: !!S.settings.businessHours, usingDefaultRules: !S.settings.routingRules });
+    }
+    if (method === "POST" && path === "/api/admin/purge") { if ((f = need("settings.manage"))) return f; return J(200, { purged: { events: 0, audit: 0 } }); }
+    // connection (demo: nothing is ever really connected)
+    if (path === "/api/connection" && method === "GET") { if ((f = need("settings.manage"))) return f; const c = S.conn || {}; return J(200, { webhook: { path: "/api/navatel/Voip/Call", source: "settings", key: S.whKey || (S.whKey = "demo-webhook-key-" + uid().slice(0, 8)) }, novatel: { source: "none", configured: false, baseUrl: c.baseUrl || "https://matama-net.ir", tenant: c.tenant || "", adminPhone: c.adminPhone || "", tokenHint: c.token ? "••••" + c.token.slice(-4) : null } }); }
+    if (path === "/api/connection" && method === "PUT") { if ((f = need("settings.manage"))) return f; const b = jbody() || {}; S.conn = { ...(S.conn || {}), baseUrl: b.baseUrl, tenant: b.tenant, adminPhone: b.adminPhone, ...(b.token ? { token: String(b.token) } : {}) }; return J(200, { ok: true }); }
+    if (path === "/api/connection/webhook-key" && method === "POST") { if ((f = need("settings.manage"))) return f; S.whKey = "demo-webhook-key-" + uid().slice(0, 8); return J(200, { key: S.whKey }); }
+    if (path === "/api/connection/test" && method === "POST") { if ((f = need("settings.manage"))) return f; return J(200, { ok: false, error: "network" }); }
+    // reports
+    if (method === "GET" && (path === "/api/reports/summary" || path === "/api/reports/calls.csv")) {
+      if ((f = need("reports.view"))) return f;
+      const today = stamp(new Date()).slice(0, 10), from = q.get("from") || today, to = q.get("to") || today, Dre = /^\d{4}-\d{2}-\d{2}$/;
+      if (!Dre.test(from) || !Dre.test(to) || from > to || (Date.parse(to) - Date.parse(from)) / 86400000 > 366) return J(400, { error: "invalid range (YYYY-MM-DD, at most 366 days)" });
+      const dir = q.get("direction"), outc = q.get("outcome"), opId = q.get("operator"), byExt = new Map(S.users.filter((u) => u.extension).map((u) => [u.extension, u])), opUser = opId ? S.users.find((u) => u.id === opId) : null;
+      if (opId && !opUser) return J(400, { error: "unknown operator" });
+      const rows = calls().filter((c) => c.startedAt && stamp(c.startedAt).slice(0, 10) >= from && stamp(c.startedAt).slice(0, 10) <= to).filter((c) => !dir || c.direction === dir).filter((c) => !outc || c.outcome === outc)
+        .map((c) => ({ c, op: opKey(c) ? byExt.get(opKey(c)) || null : null })).filter((r) => !opUser || (r.op && r.op.id === opUser.id));
+      if (path.endsWith(".csv")) {
+        const cell = (v) => { let t = v == null ? "" : String(v); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+        const lines = [["start", "from", "to", "direction", "outcome", "wait_seconds", "talk_seconds", "operator", "customer"].join(",")];
+        for (const { c, op } of rows) lines.push([c.startedAt ? stamp(c.startedAt) : "", user.role === "viewer" ? mask(c.from) : c.from, c.to, c.direction, c.outcome, c.waitSeconds, c.talkSeconds, op && op.displayName, user.role !== "viewer" && c.from ? (customerByPhone(c.from) || {}).name : ""].map(cell).join(","));
+        log(user, "report.export", { from, to, rows: rows.length });
+        return { status: 200, kind: "bin", mime: "text/csv; charset=utf-8", body: new TextEncoder().encode("\uFEFF" + lines.join("\r\n") + "\r\n").buffer };
+      }
+      const sm = summarize(rows, (c) => stamp(c.startedAt).slice(0, 10)), keys = new Set(rows.map((r) => r.c.callKey)), tasks = S.tasks.filter((t) => keys.has(t.callKey)), notes = {};
+      for (const n of S.notes) if (keys.has(n.callKey)) notes[n.outcome] = (notes[n.outcome] || 0) + 1;
+      return J(200, { range: { from, to, timeZone: TZ }, filters: { direction: dir, outcome: outc, operator: opId }, ...sm, followUp: { open: tasks.filter((t) => t.status === "open").length, done: tasks.filter((t) => t.status === "done").length, notFollowed: tasks.filter((t) => t.status === "not_followed").length }, notesByOutcome: notes });
+    }
+    // Novatel-backed endpoints are not connected in the demo
+    if (path === "/api/missed" || path === "/api/click2dial" || path.startsWith("/api/recordings/")) {
+      if (path === "/api/click2dial" && (f = need("click2dial"))) return f; if (path.startsWith("/api/recordings/") && (f = need("recordings.listen"))) return f;
+      return J(503, { error: "not_connected", detail: "demo: no Novatel connection" });
+    }
+    return J(404, { error: "not_found" });
+  }
+  return { api, ingest, simulate, seed, S, lastLogin: null, addStream(s) { S.streams.push(s); if (S.streams.filter((x) => x.user.id === s.user.id).length > 10) { const o = S.streams.find((x) => x.user.id === s.user.id); S.streams = S.streams.filter((x) => x !== o); o.close(); } }, removeStream(s) { S.streams = S.streams.filter((x) => x !== s); }, PW };
+})();
+</script>
+<script type="text/plain" id="page-dash"><!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>مرکز تماس هوشمند</title>
+<style>
+:root{--bg:#f3f6fb;--s:#fff;--ink:#14213a;--mut:#5a6781;--line:#d9e1ee;--brand:#2457a4;--bi:#fff;--ok:#17734a;--okb:#e2f4ea;--wr:#8a5a00;--wb:#fff1d2;--er:#a32638;--eb:#fde6e9}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1626;--s:#16213a;--ink:#e8eefb;--mut:#9aa8c4;--line:#2a3a5c;--brand:#6c9bf0;--bi:#0e1626;--ok:#6fdca4;--okb:#10382a;--wr:#f3c56b;--wb:#3a2d0e;--er:#ff8c9b;--eb:#40131b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.8 Vazirmatn,Tahoma,sans-serif;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+main{max-width:1060px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:6px 0}h2{font-size:17px;margin:0 0 8px}
+section{background:var(--s);border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0}
+.muted{color:var(--mut);font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.stat{border:1px solid var(--line);border-radius:10px;padding:8px 12px}.stat b{display:block;font-size:22px}
+.chip{display:inline-block;font-size:12px;padding:1px 9px;border-radius:99px;background:var(--wb);color:var(--wr);white-space:nowrap}
+.chip.ok{background:var(--okb);color:var(--ok)}.chip.er{background:var(--eb);color:var(--er)}
+textarea{font:14px Vazirmatn,Tahoma,sans-serif;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px;width:100%;min-height:70px}
+dialog{background:var(--s);color:var(--ink);border:1px solid var(--line);border-radius:12px;max-width:92vw}dialog::backdrop{background:#0008}
+input,select{font:14px Vazirmatn,Tahoma,sans-serif;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px;max-width:100%}
+input.l{direction:ltr;text-align:left}
+button{font:600 13px Vazirmatn,Tahoma,sans-serif;border:1px solid var(--brand);background:var(--brand);color:var(--bi);border-radius:8px;padding:6px 12px;cursor:pointer}
+button.alt{background:transparent;color:var(--brand)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.bars{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--line)}.bars i{display:block;height:100%}.dayrow{display:grid;grid-template-columns:90px 1fr 120px;gap:8px;align-items:center;font-size:13px;margin:4px 0}
+.sc{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:680px;font-size:13px}
+th,td{padding:6px 9px;border-bottom:1px solid var(--line);text-align:start;white-space:nowrap}td.l{direction:ltr;text-align:left}
+#login{max-width:380px;margin:20vh auto}
+[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+</style>
+</head>
+<body>
+<main id="login" hidden>
+<section><h1>ورود</h1><p class="muted">با نام کاربری و رمز خود وارد شوید.</p>
+<div class="row"><input id="u" class="l" placeholder="نام کاربری" autocomplete="username" aria-label="نام کاربری"></div>
+<div class="row"><input id="p" class="l" type="password" placeholder="رمز عبور" autocomplete="current-password" aria-label="رمز عبور"><button id="go">ورود</button></div><p id="lerr" class="muted"></p></section>
+</main>
+<main id="app" hidden>
+<div class="row" style="justify-content:space-between"><h1>مرکز تماس هوشمند</h1><div class="row"><span id="who" class="muted"></span><a href="/panel" class="muted">پنل اپراتور</a><button class="alt" id="pwb">تغییر رمز</button><button class="alt" id="out">خروج</button></div></div>
+<section><div class="row"><span id="stNov" class="chip">…</span><span id="stHook" class="chip">…</span><span id="stLive" class="chip">…</span><span class="muted" id="stInfo"></span></div>
+<p class="muted" id="stStore"></p></section>
+<section><h2>آمار از رویدادهای دریافتی</h2><div class="grid">
+<div class="stat"><span class="muted">کل تماس‌ها</span><b id="nAll">—</b></div>
+<div class="stat"><span class="muted">پاسخ‌داده‌شده</span><b id="nAns">—</b></div>
+<div class="stat"><span class="muted">بی‌پاسخ</span><b id="nMiss">—</b></div>
+<div class="stat"><span class="muted">میانگین انتظار (ثانیه)</span><b id="nWait">—</b></div>
+<div class="stat"><span class="muted">میانگین مکالمه (ثانیه)</span><b id="nTalk">—</b></div></div></section>
+<section><h2>تماس‌ها</h2><div class="sc"><table><thead><tr><th>شروع</th><th>مبدأ</th><th>مقصد</th><th>جهت</th><th>مشتری</th><th>اپراتور</th><th>نتیجه</th><th>انتظار</th><th>مکالمه</th><th>ضبط</th></tr></thead><tbody id="calls"></tbody></table></div><p id="noCalls" class="muted">هنوز رویدادی از نواتل نرسیده است.</p><audio id="aud" controls hidden></audio></section>
+<section><h2>وظایف پیگیری (تماس‌های بی‌پاسخ ورودی)</h2><div class="sc"><table><thead><tr><th>شماره مشتری</th><th>خط</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody id="tasks"></tbody></table></div><p id="noTasks" class="muted">وظیفه‌ای نیست.</p></section>
+<section><h2>تماس‌های ازدست‌رفته امروز (API نواتل)</h2><div class="row"><button id="bMiss" class="alt">دریافت</button><span id="mMsg" class="muted"></span></div><div class="sc"><table id="mT" hidden><thead><tr><th>شماره</th><th>خط</th><th>صف</th><th>علت</th><th>زمان</th></tr></thead><tbody></tbody></table></div></section>
+<section><h2>شماره‌گیری</h2><div class="row"><input id="dFrom" class="l" placeholder="شماره اپراتور" aria-label="شماره اپراتور"><input id="dTo" class="l" placeholder="شماره مشتری" aria-label="شماره مشتری"><button id="bDial">برقراری تماس</button><span id="dMsg" class="muted"></span></div></section>
+<section><h2>دانش و پاسخ‌های تأییدشده</h2>
+<p class="muted">اپراتور هوش مصنوعی فقط از پاسخ‌های «تأییدشده» استفاده می‌کند. ویرایش پاسخ تأییدشده آن را به پیش‌نویس برمی‌گرداند و تأیید دوباره لازم است.</p>
+<div class="row"><input id="kI" class="l" list="kIL" placeholder="موضوع (مثلاً services)" aria-label="موضوع پاسخ"><datalist id="kIL"><option value="general"><option value="services"><option value="followup"><option value="support"></datalist>
+<select id="kL" aria-label="زبان پاسخ"><option value="fa">فارسی</option><option value="en">English</option></select></div>
+<textarea id="kT" placeholder="متن پاسخ رسمی سازمان" aria-label="متن پاسخ"></textarea>
+<div class="row"><button id="kSave">افزودن پیش‌نویس</button><button id="kCancel" class="alt" hidden>لغو ویرایش</button><span id="kMsg" class="muted"></span></div>
+<div class="sc"><table><thead><tr><th>موضوع</th><th>زبان</th><th>متن</th><th>نسخه</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody id="kb"></tbody></table></div><p id="noKb" class="muted">هنوز پاسخی تعریف نشده است.</p>
+<div class="row"><b class="muted">آزمایش تصمیم AI:</b><input id="tI" class="l" placeholder="موضوع" aria-label="موضوع آزمایش"><select id="tL" aria-label="زبان آزمایش"><option value="fa">فارسی</option><option value="en">English</option></select><input id="tC" class="l" type="number" min="0" max="1" step="0.1" value="0.9" aria-label="اطمینان" style="width:90px"><button id="tGo" class="alt">بررسی</button><span id="tOut"></span></div></section>
+<section><h2>کتابخانه صوتی</h2>
+<p class="muted">فقط MP3 و WAV پذیرفته می‌شود (حداکثر ۱۰ مگابایت). اینکه نواتل کدام قالب را در تماس پخش می‌کند هنوز مشخص نشده است.</p>
+<div class="row"><input id="aF" type="file" accept=".mp3,.wav,audio/mpeg,audio/wav" aria-label="فایل صوتی"><input id="aT" placeholder="عنوان" aria-label="عنوان"><select id="aC" aria-label="دسته"></select><select id="aL" aria-label="زبان فایل"><option value="fa">فارسی</option><option value="en">English</option></select><button id="aUp">بارگذاری</button><span id="aMsg" class="muted"></span></div>
+<div class="sc"><table><thead><tr><th>عنوان</th><th>دسته</th><th>زبان</th><th>نسخه</th><th>حجم</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody id="aud2"></tbody></table></div><p id="noAud" class="muted">هنوز فایلی بارگذاری نشده است.</p><audio id="aud3" controls hidden></audio><input id="aRep" type="file" accept=".mp3,.wav" hidden></section>
+<section><h2>گزارش عملکرد</h2>
+<div class="row"><label class="muted">از <input id="rF" type="date"></label><label class="muted">تا <input id="rT" type="date"></label>
+<select id="rO" aria-label="اپراتور"><option value="">همه اپراتورها</option></select>
+<select id="rD" aria-label="جهت"><option value="">ورودی و خروجی</option><option value="in">ورودی</option><option value="out">خروجی</option></select>
+<select id="rS" aria-label="نتیجه"><option value="">همه نتیجه‌ها</option><option value="answered">پاسخ‌داده‌شده</option><option value="missed">ازدست‌رفته</option><option value="unanswered">بی‌پاسخ</option></select>
+<button id="rGo">نمایش</button><button id="rCsv" class="alt">دانلود CSV</button><span id="rMsg" class="muted"></span></div>
+<div class="grid" id="rStats"></div>
+<div class="sc"><table><thead><tr><th>اپراتور</th><th>داخلی</th><th>تماس</th><th>پاسخ</th><th>بی‌پاسخ</th><th>میانگین مکالمه (ثانیه)</th></tr></thead><tbody id="rOp"></tbody></table></div>
+<div id="rDay" style="margin-top:10px"></div><p id="rFu" class="muted"></p>
+<p class="muted">میانگین انتظار فقط روی تماس‌های پاسخ‌داده‌شده حساب می‌شود؛ زمان انتظار تماس‌های بی‌پاسخ جدا نشان داده می‌شود. اپراتور هر تماس از روی داخلی او تعیین می‌شود (فرض مستندات؛ پس از تماس آزمایشی تأیید شود).</p></section>
+<section><h2>تیم و حضور</h2><div id="team" class="row"></div></section>
+<section><h2>کاربران و نقش‌ها</h2>
+<div class="row"><input id="nU" class="l" placeholder="نام کاربری" aria-label="نام کاربری جدید"><input id="nN" placeholder="نام نمایشی" aria-label="نام نمایشی"><select id="nR" aria-label="نقش"></select><input id="nE" class="l" placeholder="داخلی نواتل" style="width:110px" aria-label="داخلی"><input id="nP" class="l" type="password" placeholder="رمز (حداقل ۱۰ نویسه)" aria-label="رمز"><button id="uAdd">افزودن کاربر</button><span id="uMsg" class="muted"></span></div>
+<div class="sc"><table><thead><tr><th>کاربری</th><th>نام</th><th>نقش</th><th>داخلی</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody id="users"></tbody></table></div>
+<p class="muted">داخلی نواتل هر اپراتور برای شماره‌گیری از طرف او و نمایش خودکار پرونده هنگام زنگ خوردن استفاده می‌شود.</p></section>
+<section><h2>تنظیمات</h2>
+<h2 style="font-size:15px">ساعات کاری <span id="hStat" class="chip"></span></h2>
+<div class="row"><label class="muted">منطقه زمانی <input id="hTz" class="l" value="Asia/Tehran" style="width:160px" aria-label="منطقه زمانی"></label></div>
+<div id="hDays"></div>
+<div class="row"><button id="hSave">ذخیره ساعات کاری</button><span id="hMsg" class="muted"></span></div>
+<p class="muted">روزها و ساعت‌های کاری را سازمان تعیین می‌کند و پیش‌فرضی فرض نمی‌شود. تا تعریف نشود، هیچ تماسی «خارج از ساعات کاری» حساب نمی‌شود.</p>
+<h2 style="font-size:15px;margin-top:14px">قواعد مسیریابی <span id="rrStat" class="chip"></span></h2>
+<div class="sc"><table><thead><tr><th>شناسه</th><th>اولویت</th><th>شرط</th><th>اقدام</th></tr></thead><tbody id="rrT"></tbody></table></div>
+<textarea id="rrJ" class="l" style="direction:ltr;text-align:left;min-height:140px" spellcheck="false" aria-label="قواعد مسیریابی (JSON)"></textarea>
+<div class="row"><button id="rrSave">ذخیره قواعد</button><button id="rrReset" class="alt">بازگشت به پیش‌فرض</button><span id="rrMsg" class="muted"></span></div>
+<div class="row"><b class="muted">آزمایش مسیریابی:</b><select id="tsI" aria-label="موضوع"><option value="">نامشخص</option><option value="general">عمومی</option><option value="services">خدمات</option><option value="followup">پیگیری</option><option value="support">پشتیبانی</option><option value="complaint">شکایت</option></select>
+<label class="muted"><input type="checkbox" id="tsH">درخواست انسان</label><label class="muted"><input type="checkbox" id="tsA" checked>AI در دسترس</label>
+<input id="tsC" class="l" type="number" min="0" max="1" step="0.1" placeholder="اطمینان AI" style="width:110px" aria-label="اطمینان AI"><input id="tsT" type="datetime-local" aria-label="زمان"><button id="tsGo" class="alt">بررسی</button></div><p id="tsOut" class="muted"></p>
+<div id="cnBox"><h2 style="font-size:15px;margin-top:14px">اتصال به نواتل <span id="cnStat" class="chip"></span></h2>
+<div id="cnEnv" class="muted" hidden>این مقدارها از متغیرهای محیطی سرور آمده و از اینجا قابل تغییر نیست.</div>
+<div class="row"><label class="muted">آدرس API <input id="cnU" class="l" style="width:230px" aria-label="آدرس API"></label><label class="muted">tenant <input id="cnT" class="l" style="width:130px" aria-label="tenant"></label><label class="muted">شماره ادمین مرکز تلفن <input id="cnP" class="l" style="width:160px" aria-label="شماره ادمین مرکز تلفن"></label></div>
+<div class="row"><label class="muted">توکن API <input id="cnK" class="l" type="password" autocomplete="off" style="width:280px" aria-label="توکن API"></label><button id="cnSave">ذخیره</button><button id="cnTest" class="alt">آزمایش اتصال</button><span id="cnMsg" class="muted"></span></div>
+<div class="row"><span class="muted">آدرس Webhook برای نواتل: <code id="whU"></code></span></div>
+<div class="row"><span class="muted">کلید Webhook (هدر ApiKey): <code id="whK"></code></span><button id="whCopy" class="alt">کپی کلید</button><button id="whRot" class="alt">ساخت کلید جدید</button></div>
+<p class="muted">توکن API را نواتل به شما می‌دهد و پس از ذخیره دیگر نمایش داده نمی‌شود. با «ساخت کلید جدید»، کلید قبلی فوراً از کار می‌افتد و باید در نواتل هم عوض شود.</p></div>
+<h2 style="font-size:15px;margin-top:14px">نگهداری و حذف داده</h2>
+<div class="row"><label class="muted">نگهداری رویدادها (روز) <input id="rtE" class="l" type="number" min="30" max="3650" style="width:100px" aria-label="روز نگهداری رویدادها"></label><label class="muted">نگهداری گزارش فعالیت (روز) <input id="rtA" class="l" type="number" min="90" max="3650" style="width:100px" aria-label="روز نگهداری گزارش فعالیت"></label><button id="rtSave">ذخیره</button><button id="rtPurge" class="alt">پاک‌سازی اکنون</button><span id="rtMsg" class="muted"></span></div>
+<p class="muted">خالی‌گذاشتن یعنی حذف خودکار نشود. پاک‌سازی خودکار روزی یک بار اجرا می‌شود. مشتریان و یادداشت‌ها حذف نمی‌شوند.</p></section>
+<section><h2>گزارش فعالیت‌ها</h2><div class="row"><button id="auGo" class="alt">تازه‌سازی</button></div><div class="sc"><table><thead><tr><th>زمان</th><th>رویداد</th><th>جزئیات</th></tr></thead><tbody id="auT"></tbody></table></div></section>
+<section><h2>شبیه‌ساز گفتگوی اپراتور هوشمند</h2>
+<p class="muted">این یک شبیه‌ساز است، نه اپراتور واقعی: شما نقش تشخیص گفتار و تشخیص موضوع را بازی می‌کنید و موتور گفتگو (با دانش تأییدشده و سیاست زبان واقعی) واکنش نشان می‌دهد.</p>
+<div class="row"><select id="smO" aria-label="اپراتور"></select><select id="smL" aria-label="زبان ثبت‌شده مشتری"><option value="">بدون زبان ثبت‌شده</option><option value="fa">فارسی</option><option value="en">English</option></select><button id="smStart">شروع تماس آزمایشی</button></div>
+<div id="smTurn" hidden>
+<div class="row"><input id="smT" placeholder="آنچه مشتری گفت" aria-label="متن گفته مشتری" style="min-width:240px"><input id="smI" class="l" list="smIL" placeholder="موضوع تشخیص‌داده‌شده" aria-label="موضوع تشخیص‌داده‌شده"><datalist id="smIL"><option value="services"><option value="followup"><option value="support"><option value="credit"></datalist>
+<input id="smC" class="l" type="number" min="0" max="1" step="0.1" value="0.9" style="width:90px" aria-label="اطمینان موضوع"></div>
+<div class="row"><label class="muted"><input type="checkbox" id="smH">مشتری انسان خواست</label>
+<select id="smD" aria-label="زبان تشخیص‌داده‌شده"><option value="">زبان: بدون تشخیص</option><option value="fa">زبان: فارسی</option><option value="en">زبان: انگلیسی</option><option value="ru">زبان: روسی</option></select>
+<input id="smDC" class="l" type="number" min="0" max="1" step="0.1" value="0.9" style="width:90px" aria-label="اطمینان زبان">
+<select id="smY" aria-label="پاسخ به پرسش تأیید زبان"><option value="">پاسخ تأیید زبان: —</option><option value="yes">بله</option><option value="no">خیر</option></select>
+<button id="smSend">ارسال</button></div></div>
+<div id="smLog" style="margin-top:8px"></div><p id="smSum" class="muted"></p></section>
+<section><h2>اپراتورهای هوش مصنوعی</h2><div class="sc"><table><thead><tr><th>#</th><th>نام</th><th>صدا</th><th>نقش</th><th>زبان‌ها</th><th>وضعیت</th></tr></thead><tbody id="ops"></tbody></table></div></section>
+</main>
+<dialog id="pwd"><form method="dialog"><h2>تغییر رمز</h2>
+<div class="row"><input id="pwC" type="password" autocomplete="current-password" placeholder="رمز فعلی" aria-label="رمز فعلی"></div>
+<div class="row"><input id="pwN" type="password" autocomplete="new-password" placeholder="رمز جدید (حداقل ۱۰ نویسه)" aria-label="رمز جدید"></div>
+<div class="row"><button type="button" id="pwOk">ذخیره</button><button class="alt" value="cancel">لغو</button><span id="pwM" class="muted"></span></div></form></dialog>
+<script>
+const $=s=>document.querySelector(s);
+const ROLE={general:"عمومی",services:"خدمات",followup:"پیگیری",support:"پشتیبانی"};
+const OUT={answered:["پاسخ‌داده‌شده","ok"],missed:["ازدست‌رفته","er"],unanswered:["بی‌پاسخ","er"],in_progress:["در جریان",""]};
+let TOKEN=sessionStorage.getItem("cc-token")||"";
+async function api(p,o={}){const r=await fetch(p,{...o,headers:{Authorization:"Bearer "+TOKEN,"Content-Type":"application/json",...(o.headers||{})}});
+if(r.status===401){logout();throw new Error("unauthorized")}return r}
+function logout(){TOKEN="";sessionStorage.removeItem("cc-token");$("#app").hidden=true;$("#login").hidden=false}
+function cell(tr,v,cls){const td=document.createElement("td");if(cls)td.className=cls;td.textContent=v??"—";tr.append(td);return td}
+function chip(el,t,c){el.textContent=t;el.className="chip "+c}
+const tm=d=>d?new Date(d).toLocaleString("fa-IR"):"—";
+const sec=n=>n==null?"—":n.toLocaleString("fa-IR");
+async function loadStatus(){const s=await(await api("/api/status")).json();
+chip($("#stNov"),s.novatelConfigured?"API نواتل: تنظیم شده":"API نواتل: هنوز متصل نشده",s.novatelConfigured?"ok":"");
+chip($("#stHook"),s.webhookEvents?"Webhook: "+s.webhookEvents.toLocaleString("fa-IR")+" رویداد":"Webhook: هنوز رویدادی نرسیده",s.webhookEvents?"ok":"");
+$("#stStore").textContent=s.storage==="sqlite"?"ذخیره‌سازی: دائمی (SQLite)؛ با راه‌اندازی دوباره از بین نمی‌رود.":"ذخیره‌سازی: فقط حافظه؛ با راه‌اندازی دوباره پاک می‌شود.";
+$("#stInfo").textContent=s.lastEventAt?"آخرین رویداد: "+tm(s.lastEventAt):""}
+async function loadCalls(){const {calls}=await(await api("/api/calls")).json();const tb=$("#calls");tb.innerHTML="";
+$("#noCalls").hidden=calls.length>0;
+let ans=0,miss=0,w=[],t=[];
+for(const c of calls){const tr=document.createElement("tr");
+cell(tr,tm(c.startedAt));cell(tr,c.from,"l");cell(tr,c.to,"l");cell(tr,c.direction==="in"?"ورودی":c.direction==="out"?"خروجی":"—");cell(tr,c.customer);cell(tr,c.operator);
+const o=OUT[c.outcome];const td=cell(tr,"");const ch=document.createElement("span");ch.className="chip "+o[1];ch.textContent=o[0];td.append(ch);
+cell(tr,sec(c.waitSeconds));cell(tr,sec(c.talkSeconds));
+const rt=cell(tr,"");if(c.recFile&&can("recordings.listen")){const b=document.createElement("button");b.className="alt";b.textContent="پخش";b.onclick=()=>play(c.recFile);rt.append(b)}else rt.textContent="—";
+tb.append(tr);
+if(c.outcome==="answered")ans++;if(c.outcome==="missed"||c.outcome==="unanswered")miss++;
+if(c.waitSeconds!=null)w.push(c.waitSeconds);if(c.talkSeconds!=null)t.push(c.talkSeconds)}
+const avg=a=>a.length?Math.round(a.reduce((x,y)=>x+y,0)/a.length).toLocaleString("fa-IR"):"—";
+$("#nAll").textContent=calls.length?calls.length.toLocaleString("fa-IR"):"—";$("#nAns").textContent=calls.length?ans.toLocaleString("fa-IR"):"—";
+$("#nMiss").textContent=calls.length?miss.toLocaleString("fa-IR"):"—";$("#nWait").textContent=avg(w);$("#nTalk").textContent=avg(t)}
+async function play(rec){const r=await api("/api/recordings/"+encodeURIComponent(rec));
+if(!r.ok){alert("دریافت ضبط ممکن نشد ("+r.status+")");return}
+const a=$("#aud");a.src=URL.createObjectURL(await r.blob());a.hidden=false;a.play()}
+async function loadTasks(){const {tasks}=await(await api("/api/tasks")).json();const tb=$("#tasks");tb.innerHTML="";$("#noTasks").hidden=tasks.length>0;
+const L={open:"باز",done:"پیگیری شد",not_followed:"پیگیری نشد"};
+for(const t of tasks){const tr=document.createElement("tr");cell(tr,t.customerNumber,"l");cell(tr,t.lineNumber,"l");cell(tr,L[t.status]+(t.assignedName?" · "+t.assignedName:""));
+const td=cell(tr,"");for(const [k,v] of [["done","پیگیری شد"],["not_followed","پیگیری نشد"],["open","بازگشایی"]]){if(k===t.status||!can("tasks.manage"))continue;
+const b=document.createElement("button");b.className="alt";b.textContent=v;b.style.marginInlineEnd="6px";
+b.onclick=async()=>{await api("/api/tasks/"+encodeURIComponent(t.callKey),{method:"POST",body:JSON.stringify({status:k})});loadTasks()};td.append(b)}
+tb.append(tr)}}
+async function loadOps(){const {operators}=await(await api("/api/operators")).json();const tb=$("#ops");tb.innerHTML="";
+operators.forEach((o,i)=>{const tr=document.createElement("tr");cell(tr,(i+1).toLocaleString("fa-IR"));cell(tr,o.displayName.fa);cell(tr,o.voiceGender==="female"?"خانم":"آقا");
+cell(tr,ROLE[o.role]);cell(tr,o.languages.join(", "),"l");cell(tr,o.status==="draft"?"پیش‌نویس، متصل نشده":o.status);tb.append(tr)})}
+$("#bMiss").onclick=async()=>{const m=$("#mMsg");m.textContent="…";const r=await api("/api/missed");const j=await r.json();
+if(!r.ok){m.textContent=j.error==="not_connected"?"API نواتل هنوز تنظیم نشده (توکن لازم است).":"خطا از نواتل ("+(j.status||r.status)+")";return}
+m.textContent=(j.TotalCount?.[0]?.Count??0).toLocaleString("fa-IR")+" مورد";const tb=$("#mT tbody");tb.innerHTML="";$("#mT").hidden=false;
+for(const d of j.Data||[]){const tr=document.createElement("tr");cell(tr,d.caller,"l");cell(tr,d.didNumber,"l");cell(tr,d.queueName);cell(tr,(d.disconnectionCause||[]).join(", "),"l");cell(tr,d.setup_time?new Date(d.setup_time*1000).toLocaleString("fa-IR"):"—");tb.append(tr)}};
+$("#bDial").onclick=async()=>{const m=$("#dMsg");m.textContent="…";const r=await api("/api/click2dial",{method:"POST",body:JSON.stringify({from:$("#dFrom").value.trim(),to:$("#dTo").value.trim()})});const j=await r.json();
+m.textContent=r.ok?"درخواست ارسال شد.":j.error==="not_connected"?"API نواتل یا شماره ادمین هنوز تنظیم نشده.":"خطا: "+(j.error||r.status)};
+async function refresh(){await Promise.all([loadStatus(),loadCalls(),loadTasks(),loadPresence()])}
+async function stream(){chip($("#stLive"),"زنده: در حال اتصال","");
+try{const r=await api("/api/stream");chip($("#stLive"),"زنده: وصل","ok");const rd=r.body.getReader(),dec=new TextDecoder();let buf="";
+for(;;){const {done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});if(buf.includes("data: changed")){buf="";refresh()}else if(buf.length>4096)buf=buf.slice(-512)}}catch(e){}
+chip($("#stLive"),"زنده: قطع، تلاش مجدد","er");setTimeout(()=>TOKEN&&stream(),3000)}
+async function start(){$("#login").hidden=true;
+try{const me=await(await api("/api/me")).json();if(me.user.role==="operator"){location.href="/panel";return}
+PERMS=me.permissions;$("#who").textContent=me.user.displayName+" ("+RL[me.user.role]+")";$("#app").hidden=false;
+const need={"دانش و پاسخ‌های تأییدشده":"kb.view","کتابخانه صوتی":"audio.view","اپراتورهای هوش مصنوعی":"operators.view","شماره‌گیری":"click2dial","کاربران و نقش‌ها":"users.manage","تیم و حضور":"operators.view","گزارش عملکرد":"reports.view","تنظیمات":"settings.view","شبیه‌ساز گفتگوی اپراتور هوشمند":"ai.decide","گزارش فعالیت‌ها":"audit.view"};
+
+document.querySelectorAll("#app section").forEach(s=>{const h=s.querySelector("h2");if(h&&need[h.textContent]&&!can(need[h.textContent]))s.hidden=true});
+await Promise.all([refresh(),loadOps(),loadKb(),loadAudio(),...(can("users.manage")?[loadUsers()]:[]),...(can("reports.view")?[fillReportOps(),loadReport()]:[]),...(can("settings.view")?[loadSettings()]:[]),...(can("settings.manage")?[loadConn()]:[]),...(can("audit.view")?[loadAudit()]:[]),...(can("ai.decide")?[fillSim()]:[])]);stream()}catch(e){}}
+$("#go").onclick=async()=>{const r=await fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:$("#u").value.trim(),password:$("#p").value})});
+if(r.ok){const j=await r.json();TOKEN=j.token;sessionStorage.setItem("cc-token",TOKEN);$("#p").value="";start()}else $("#lerr").textContent=r.status===429?"تلاش بیش از حد؛ کمی بعد دوباره امتحان کنید.":"نام کاربری یا رمز نادرست است."};
+$("#out").onclick=async()=>{try{await api("/api/logout",{method:"POST"})}catch(e){}logout()};
+
+const CAT={greeting:"خوشامدگویی",org_intro:"معرفی سازمان",services_intro:"معرفی خدمات",loan_terms:"شرایط تسهیلات",required_documents:"مدارک موردنیاز",faq:"پاسخ به سؤالات پرتکرار",announcement:"اطلاع‌رسانی",hold:"انتظار تماس",closing:"پایان مکالمه",out_of_hours:"خارج از ساعات کاری",campaign:"پیام‌های اختصاصی کمپین‌ها"};
+const KS={draft:["پیش‌نویس",""],approved:["تأییدشده","ok"],retired:["بازنشسته","er"]};
+let EDIT=null;
+function btn(label,fn){const b=document.createElement("button");b.className="alt";b.textContent=label;b.style.marginInlineEnd="6px";b.onclick=fn;return b}
+function resetKb(){EDIT=null;$("#kT").value="";$("#kI").disabled=false;$("#kL").disabled=false;$("#kSave").textContent="افزودن پیش‌نویس";$("#kCancel").hidden=true}
+async function loadKb(){const {entries}=await(await api("/api/kb")).json();const tb=$("#kb");tb.innerHTML="";$("#noKb").hidden=entries.length>0;
+for(const e of entries){const tr=document.createElement("tr");cell(tr,e.intent,"l");cell(tr,e.language,"l");const t=cell(tr,e.text);t.style.whiteSpace="normal";t.style.minWidth="240px";cell(tr,e.version.toLocaleString("fa-IR"));
+const s=cell(tr,"");const c=document.createElement("span");c.className="chip "+KS[e.status][1];c.textContent=KS[e.status][0];s.append(c);
+const ac=cell(tr,"");
+ac.append(btn("ویرایش",()=>{EDIT=e.id;$("#kT").value=e.text;$("#kI").value=e.intent;$("#kL").value=e.language;$("#kI").disabled=true;$("#kL").disabled=true;$("#kSave").textContent="ذخیره ویرایش";$("#kCancel").hidden=false;$("#kT").focus()}));
+if(e.status==="draft")ac.append(btn("تأیید",async()=>{await api("/api/kb/"+e.id+"/approve",{method:"POST"});loadKb()}));
+if(e.status!=="retired")ac.append(btn("بازنشسته‌کردن",async()=>{await api("/api/kb/"+e.id+"/retire",{method:"POST"});loadKb()}));
+tb.append(tr)}}
+$("#kCancel").onclick=resetKb;
+$("#kSave").onclick=async()=>{const m=$("#kMsg");m.textContent="…";const text=$("#kT").value;
+const r=EDIT?await api("/api/kb/"+EDIT,{method:"PUT",body:JSON.stringify({text})}):await api("/api/kb",{method:"POST",body:JSON.stringify({intent:$("#kI").value.trim(),language:$("#kL").value,text})});
+if(!r.ok){m.textContent="ثبت نشد: موضوع (حروف کوچک انگلیسی و _)، زبان و متن را بررسی کنید.";return}
+m.textContent=EDIT?"ویرایش ذخیره شد و پاسخ به پیش‌نویس برگشت.":"پیش‌نویس افزوده شد.";resetKb();loadKb()};
+$("#tGo").onclick=async()=>{const r=await api("/api/ai/decide",{method:"POST",body:JSON.stringify({intent:$("#tI").value.trim()||null,confidence:+$("#tC").value,language:$("#tL").value})});
+const j=await r.json();$("#tOut").textContent=!r.ok?"ورودی نامعتبر":j.decision.type==="answer"?"پاسخ تأییدشده ارائه می‌شود":"انتقال به انسان ("+j.decision.reason+")"};
+const fmtSize=n=>(n/1024).toLocaleString("fa-IR",{maximumFractionDigits:0})+" KB";
+async function upload(qs,file,msg){msg.textContent="…";const r=await api("/api/audio?"+qs,{method:"POST",body:file,headers:{"Content-Type":"application/octet-stream"}});const j=await r.json();
+msg.textContent=r.ok?"بارگذاری شد.":r.status===415?"فقط MP3 یا WAV معتبر":r.status===413?"حجم بیش از ۱۰ مگابایت":"ثبت نشد: عنوان و دسته را بررسی کنید.";if(r.ok)loadAudio()}
+async function loadAudio(){const j=await(await api("/api/audio")).json();const sel=$("#aC");if(!sel.options.length)for(const k of j.categories){const o=document.createElement("option");o.value=k;o.textContent=CAT[k]||k;sel.append(o)}
+const tb=$("#aud2");tb.innerHTML="";$("#noAud").hidden=j.audio.length>0;
+for(const a of j.audio){const tr=document.createElement("tr");cell(tr,a.title);cell(tr,CAT[a.category]||a.category);cell(tr,a.language,"l");cell(tr,a.version.toLocaleString("fa-IR"));cell(tr,fmtSize(a.size));
+const s=cell(tr,"");const c=document.createElement("span");c.className="chip "+(a.active?"ok":"");c.textContent=a.active?"فعال":"غیرفعال";s.append(c);
+const ac=cell(tr,"");
+ac.append(btn("پخش",async()=>{const r=await api("/api/audio/"+a.id+"/file");const p=$("#aud3");p.src=URL.createObjectURL(await r.blob());p.hidden=false;p.play()}));
+ac.append(btn(a.active?"غیرفعال‌کردن":"فعال‌کردن",async()=>{await api("/api/audio/"+a.id+"/active",{method:"POST",body:JSON.stringify({active:!a.active})});loadAudio()}));
+ac.append(btn("نسخه جدید",()=>{const f=$("#aRep");f.onchange=()=>{if(f.files[0])upload("replace="+a.id,f.files[0],$("#aMsg"));f.value=""};f.click()}));
+tb.append(tr)}}
+$("#aUp").onclick=()=>{const f=$("#aF").files[0],m=$("#aMsg");if(!f){m.textContent="فایلی انتخاب نشده.";return}
+upload("title="+encodeURIComponent($("#aT").value.trim())+"&category="+$("#aC").value+"&language="+$("#aL").value,f,m)};
+
+let PERMS=[];const can=p=>PERMS.includes(p);
+const RL={admin:"مدیرکل",supervisor:"سرپرست",operator:"اپراتور",viewer:"گزارش‌گیر"},PL={available:"آماده",busy:"مشغول",break:"استراحت",offline:"آفلاین"};
+function chipEl(t,c){const s=document.createElement("span");s.className="chip "+c;s.textContent=t;return s}
+async function loadPresence(){const {presence}=await(await api("/api/presence")).json();const t=$("#team");t.innerHTML="";
+for(const u of presence){const w=document.createElement("span");w.append(document.createTextNode(u.name+(u.extension?" ("+u.extension+") ":" ")),chipEl(PL[u.status]||u.status,u.status==="available"?"ok":u.status==="offline"?"er":""));w.style.marginInlineEnd="14px";t.append(w)}}
+async function loadUsers(){const {users}=await(await api("/api/users")).json();const tb=$("#users");tb.innerHTML="";
+for(const u of users){const tr=document.createElement("tr");cell(tr,u.username,"l");cell(tr,u.displayName);
+const rs=document.createElement("select");for(const [k,v] of Object.entries(RL)){const o=document.createElement("option");o.value=k;o.textContent=v;rs.append(o)}rs.value=u.role;rs.onchange=()=>upd(u.id,{role:rs.value});cell(tr,"").append(rs);
+const ex=document.createElement("input");ex.className="l";ex.value=u.extension||"";ex.style.width="90px";ex.onchange=()=>upd(u.id,{extension:ex.value.trim()});cell(tr,"").append(ex);
+cell(tr,"").append(chipEl(u.active?"فعال":"غیرفعال",u.active?"ok":"er"));
+const ac=cell(tr,"");ac.append(btn(u.active?"غیرفعال‌کردن":"فعال‌کردن",()=>upd(u.id,{active:!u.active})));ac.append(btn("رمز جدید",()=>{const pw=prompt("رمز جدید (حداقل ۱۰ نویسه)");if(pw)upd(u.id,{password:pw})}));tb.append(tr)}}
+async function upd(id,body){const r=await api("/api/users/"+id,{method:"PUT",body:JSON.stringify(body)});if(!r.ok){const j=await r.json();alert(j.error==="at least one active admin is required"?"حداقل یک مدیرکل فعال لازم است.":"ثبت نشد: "+j.error)}loadUsers()}
+for(const [k,v] of Object.entries(RL)){const o=document.createElement("option");o.value=k;o.textContent=v;$("#nR").append(o)}$("#nR").value="operator";
+$("#uAdd").onclick=async()=>{const m=$("#uMsg");const r=await api("/api/users",{method:"POST",body:JSON.stringify({username:$("#nU").value.trim(),displayName:$("#nN").value,role:$("#nR").value,extension:$("#nE").value.trim()||null,password:$("#nP").value})});
+const j=await r.json();m.textContent=r.ok?"کاربر ساخته شد.":r.status===409?"این نام کاربری قبلاً ثبت شده.":"ثبت نشد: نام کاربری (۳ تا ۴۰ نویسه)، رمز (حداقل ۱۰) و داخلی عددی را بررسی کنید.";
+if(r.ok){$("#nU").value=$("#nN").value=$("#nE").value=$("#nP").value="";loadUsers()}};
+
+const today=new Date().toLocaleDateString("sv-SE");$("#rF").value=$("#rT").value=today;
+const num=v=>v==null?"—":Number(v).toLocaleString("fa-IR");
+function rq(){const q=new URLSearchParams({from:$("#rF").value,to:$("#rT").value});for(const [k,id] of [["operator","#rO"],["direction","#rD"],["outcome","#rS"]])if($(id).value)q.set(k,$(id).value);return q}
+async function loadReport(){const m=$("#rMsg");m.textContent="…";const r=await api("/api/reports/summary?"+rq());const j=await r.json();
+if(!r.ok){m.textContent="بازه یا فیلتر نامعتبر است (حداکثر ۳۶۶ روز).";return}m.textContent="";
+const t=j.totals,box=$("#rStats");box.innerHTML="";
+for(const [l,v] of [["کل تماس‌ها",num(t.calls)],["پاسخ‌داده‌شده",num(t.answered)],["بی‌پاسخ/ازدست‌رفته",num(t.missed)],["نرخ پاسخ‌گویی",t.answerRate==null?"—":num(t.answerRate)+"٪"],["ورودی / خروجی",num(t.inbound)+" / "+num(t.outbound)],["میانگین انتظار تا پاسخ (ث)",num(t.avgWaitSeconds)],["میانگین انتظار بی‌پاسخ‌ها (ث)",num(t.avgAbandonSeconds)],["میانگین مکالمه (ث)",num(t.avgTalkSeconds)]]){
+const s=document.createElement("div");s.className="stat";const a=document.createElement("span");a.className="muted";a.textContent=l;const b=document.createElement("b");b.textContent=v;s.append(a,b);box.append(s)}
+const tb=$("#rOp");tb.innerHTML="";for(const o of j.byOperator){const tr=document.createElement("tr");cell(tr,o.name||"نامشخص (داخلی ثبت‌نشده)");cell(tr,o.extension,"l");cell(tr,num(o.calls));cell(tr,num(o.answered));cell(tr,num(o.missed));cell(tr,num(o.avgTalkSeconds));tb.append(tr)}
+const dd=$("#rDay");dd.innerHTML="";const mx=Math.max(1,...j.byDay.map(x=>x.calls));
+for(const x of j.byDay){const row=document.createElement("div");row.className="dayrow";const d1=document.createElement("span");d1.textContent=new Date(x.date).toLocaleDateString("fa-IR");d1.className="muted";
+const bars=document.createElement("div");bars.className="bars";bars.style.width=Math.max(4,100*x.calls/mx)+"%";const a=document.createElement("i");a.style.cssText="background:var(--ok);width:"+(100*x.answered/x.calls)+"%";const b=document.createElement("i");b.style.cssText="background:var(--er);width:"+(100*x.missed/x.calls)+"%";bars.append(a,b);
+const c=document.createElement("span");c.className="muted";c.textContent=num(x.calls)+" تماس";row.append(d1,bars,c);dd.append(row)}
+const f=j.followUp,N={resolved:"حل شد",needs_followup:"نیازمند پیگیری",transferred:"منتقل شد",no_answer:"بی‌پاسخ",wrong_number:"شماره اشتباه",other:"سایر"};
+$("#rFu").textContent="پیگیری: "+num(f.open)+" باز، "+num(f.done)+" انجام‌شده، "+num(f.notFollowed)+" انجام‌نشده"+(Object.keys(j.notesByOutcome).length?" · نتیجه‌های ثبت‌شده: "+Object.entries(j.notesByOutcome).map(([k,v])=>(N[k]||k)+" "+num(v)).join("، "):"")}
+$("#rGo").onclick=loadReport;
+$("#rCsv").onclick=async()=>{const r=await api("/api/reports/calls.csv?"+rq());if(!r.ok){$("#rMsg").textContent="دریافت نشد.";return}
+const a=document.createElement("a");a.href=URL.createObjectURL(await r.blob());a.download="calls-"+$("#rF").value+"_"+$("#rT").value+".csv";a.click()};
+async function fillReportOps(){const {presence}=await(await api("/api/presence")).json();for(const u of presence){const o=document.createElement("option");o.value=u.id;o.textContent=u.name;$("#rO").append(o)}}
+
+const DAYS=[[6,"شنبه"],[0,"یکشنبه"],[1,"دوشنبه"],[2,"سه‌شنبه"],[3,"چهارشنبه"],[4,"پنجشنبه"],[5,"جمعه"]];
+let HMULTI=false;
+function condText(m){const a=[];if(m.outOfHours!==undefined)a.push(m.outOfHours?"خارج از ساعات کاری":"در ساعات کاری");if(m.wantsHuman)a.push("درخواست انسان");if(m.aiUnavailable)a.push("AI در دسترس نیست");if(m.lowConfidence)a.push("اطمینان پایین");if(m.intent)a.push("موضوع: "+m.intent.join("، "));return a.join(" و ")||"همه تماس‌ها"}
+function actText(a){return a.type==="ai"?"اپراتور هوشمند "+({general:"عمومی",services:"خدمات",followup:"پیگیری",support:"پشتیبانی"}[a.role]||a.role):a.type==="human"?"صف انسانی "+a.queue:"پیام خارج از ساعات کاری و درخواست تماس مجدد"}
+async function loadSettings(){const s=await(await api("/api/settings")).json();const w=can("settings.manage");
+const hb=$("#hDays");hb.innerHTML="";const hs=$("#hStat");hs.textContent=s.businessHours?"تعریف شده":"تعریف نشده";hs.className="chip "+(s.businessHours?"ok":"");
+if(s.businessHours)$("#hTz").value=s.businessHours.timeZone;HMULTI=!!s.businessHours&&Object.values(s.businessHours.weekly).some(v=>v.length>1);
+for(const [k,name] of DAYS){const iv=s.businessHours&&s.businessHours.weekly[k]?s.businessHours.weekly[k][0]:null;const r=document.createElement("div");r.className="row";r.dataset.day=k;
+const cb=document.createElement("input");cb.type="checkbox";cb.checked=!!iv;cb.setAttribute("aria-label",name);const lb=document.createElement("span");lb.textContent=name;lb.style.width="70px";
+const a=document.createElement("input");a.type="time";a.value=iv?iv[0]:"08:00";const b=document.createElement("input");b.type="time";b.value=iv?iv[1]:"16:00";
+for(const x of [cb,a,b])x.disabled=!w||HMULTI;r.append(cb,lb,a,b);hb.append(r)}
+$("#hSave").disabled=!w||HMULTI;if(HMULTI)$("#hMsg").textContent="این تنظیم چند بازه در یک روز دارد؛ فقط از طریق API قابل ویرایش است.";
+$("#rrStat").textContent=s.routingRulesAreDefault?"پیش‌فرض":"سفارشی";$("#rrStat").className="chip "+(s.routingRulesAreDefault?"":"ok");
+const tb=$("#rrT");tb.innerHTML="";for(const r of [...s.routingRules].sort((x,y)=>y.priority-x.priority)){const tr=document.createElement("tr");cell(tr,r.id,"l");cell(tr,num(r.priority));cell(tr,condText(r.match));cell(tr,actText(r.action));tb.append(tr)}
+$("#rrJ").value=JSON.stringify(s.routingRules,null,2);$("#rrJ").disabled=!w;$("#rrSave").disabled=!w;$("#rrReset").disabled=!w||s.routingRulesAreDefault;
+$("#rtE").value=s.retention.eventsDays??"";$("#rtA").value=s.retention.auditDays??"";for(const id of ["#rtE","#rtA","#rtSave","#rtPurge"])$(id).disabled=!w}
+$("#hSave").onclick=async()=>{const weekly={};for(const r of document.querySelectorAll("#hDays .row")){const [cb,,a,b]=r.children;if(cb.checked)weekly[r.dataset.day]=[[a.value,b.value]]}
+const r=await api("/api/settings/businessHours",{method:"PUT",body:JSON.stringify({timeZone:$("#hTz").value.trim(),weekly})});const j=await r.json();$("#hMsg").textContent=r.ok?"ذخیره شد.":"ثبت نشد: "+j.error;if(r.ok)loadSettings()};
+$("#rrSave").onclick=async()=>{let v;try{v=JSON.parse($("#rrJ").value)}catch(e){$("#rrMsg").textContent="JSON نامعتبر است.";return}
+const r=await api("/api/settings/routingRules",{method:"PUT",body:JSON.stringify(v)});const j=await r.json();$("#rrMsg").textContent=r.ok?"ذخیره شد.":"ثبت نشد: "+j.error;if(r.ok)loadSettings()};
+$("#rrReset").onclick=async()=>{if(!confirm("قواعد به پیش‌فرض برگردند؟"))return;await api("/api/settings/routingRules",{method:"DELETE"});$("#rrMsg").textContent="به پیش‌فرض برگشت.";loadSettings()};
+$("#tsGo").onclick=async()=>{const cv=$("#tsC").value;const body={intent:$("#tsI").value||null,wantsHuman:$("#tsH").checked,aiAvailable:$("#tsA").checked,aiConfidence:cv===""?null:+cv};if($("#tsT").value)body.at=new Date($("#tsT").value).toISOString();
+const r=await api("/api/routing/test",{method:"POST",body:JSON.stringify(body)});const j=await r.json();
+$("#tsOut").textContent=!r.ok?"ورودی نامعتبر":"قاعده "+j.ruleId+" ← "+actText(j.action)+(j.businessHoursConfigured?"":" (ساعات کاری تعریف نشده است)")};
+$("#rtSave").onclick=async()=>{const n=v=>v===""?null:+v;const r=await api("/api/settings/retention",{method:"PUT",body:JSON.stringify({eventsDays:n($("#rtE").value),auditDays:n($("#rtA").value)})});const j=await r.json();$("#rtMsg").textContent=r.ok?"ذخیره شد.":"ثبت نشد: "+j.error};
+$("#rtPurge").onclick=async()=>{if(!confirm("داده‌های قدیمی‌تر از مدت نگهداری برای همیشه حذف می‌شوند. ادامه می‌دهید؟"))return;const r=await api("/api/admin/purge",{method:"POST"});const j=await r.json();$("#rtMsg").textContent=r.ok?"حذف شد: "+num(j.purged.events)+" رویداد، "+num(j.purged.audit)+" گزارش فعالیت.":"ناموفق"};
+async function loadAudit(){const {audit}=await(await api("/api/audit")).json();const tb=$("#auT");tb.innerHTML="";for(const e of [...audit].reverse()){const tr=document.createElement("tr");cell(tr,new Date(e.at).toLocaleString("fa-IR"));cell(tr,e.action,"l");const td=cell(tr,JSON.stringify(e.detail??{}),"l");td.style.whiteSpace="normal";td.style.maxWidth="420px";tb.append(tr)}}
+$("#auGo").onclick=loadAudit;
+
+let SIM=null;
+async function fillSim(){const {operators}=await(await api("/api/operators")).json();for(const o of operators){const x=document.createElement("option");x.value=o.id;x.textContent=o.displayName.fa+" ("+(o.voiceGender==="female"?"خانم":"آقا")+")";$("#smO").append(x)}}
+function smLine(who,text,tag){const r=document.createElement("div");r.className="row";const b=document.createElement("b");b.textContent=who;b.style.minWidth="64px";const t=document.createElement("span");t.textContent=text;r.append(b,t);if(tag)r.append(chipEl(tag[0],tag[1]));$("#smLog").append(r)}
+const KIND={greeting:"خوشامدگویی",recording_notice:"اطلاعیه ضبط",answer:"پاسخ تأییدشده",confirm_language:"تأیید زبان",reprompt:"تکرار پرسش",handoff_notice:"اعلام انتقال"};
+function smShow(j){for(const a of j.actions){if(a.type==="speak")smLine("اپراتور",a.text,[(KIND[a.kind]||a.kind)+" · "+a.language,a.kind==="answer"?"ok":""]);else smLine("سامانه","انتقال به انسان (صف "+a.queue+")",["علت: "+a.reason,"er"])}
+const s=j.summary;$("#smSum").textContent="نتیجه: "+({in_progress:"در جریان",resolved_by_ai:"حل‌شده توسط AI",handed_to_human:"منتقل‌شده به انسان"}[s.outcome])+" · زبان: "+s.language+" · نوبت: "+num(s.turns);
+if(s.outcome==="handed_to_human"){$("#smTurn").hidden=true;SIM=null}}
+$("#smStart").onclick=async()=>{$("#smLog").innerHTML="";const r=await api("/api/ai/sim",{method:"POST",body:JSON.stringify({operatorId:$("#smO").value,language:$("#smL").value||undefined})});const j=await r.json();
+if(!r.ok){$("#smSum").textContent="شروع نشد.";return}SIM=j.sessionId;$("#smTurn").hidden=false;smShow(j)};
+$("#smSend").onclick=async()=>{if(!SIM)return;const text=$("#smT").value;smLine("مشتری",text.trim()||"(سکوت)");
+const u={text,intent:$("#smI").value.trim()||null,confidence:+$("#smC").value,wantsHuman:$("#smH").checked,confirmation:$("#smY").value===""?null:$("#smY").value==="yes"};
+if($("#smD").value)u.language={language:$("#smD").value,confidence:+$("#smDC").value};
+const r=await api("/api/ai/sim",{method:"POST",body:JSON.stringify({sessionId:SIM,utterance:u})});if(!r.ok){$("#smSum").textContent="ورودی نامعتبر یا نشست منقضی شده.";return}
+smShow(await r.json());$("#smT").value="";$("#smH").checked=false;$("#smY").value=""};
+
+$("#pwb").onclick=()=>{$("#pwC").value=$("#pwN").value="";$("#pwM").textContent="";$("#pwd").showModal()};
+$("#pwOk").onclick=async()=>{const r=await api("/api/me/password",{method:"POST",body:JSON.stringify({current:$("#pwC").value,newPassword:$("#pwN").value})});
+if(r.ok){$("#pwd").close();alert("رمز تغییر کرد؛ دستگاه‌های دیگر خارج شدند.")}else $("#pwM").textContent=r.status===403?"رمز فعلی نادرست است.":"رمز جدید حداقل ۱۰ نویسه و متفاوت باشد."};
+
+async function loadConn(){const r=await api("/api/connection");if(!r.ok){$("#cnBox").hidden=true;return}const j=await r.json(),n=j.novatel,w=j.webhook;
+$("#cnStat").textContent=n.configured?"تنظیم شده":"تنظیم نشده";$("#cnStat").className="chip "+(n.configured?"ok":"");
+const env=n.source==="env";$("#cnEnv").hidden=!env;for(const id of ["#cnU","#cnT","#cnP","#cnK","#cnSave"])$(id).disabled=env;
+if(!env){$("#cnU").value=n.baseUrl||"";$("#cnT").value=n.tenant||"";$("#cnP").value=n.adminPhone||"";$("#cnK").value="";$("#cnK").placeholder=n.tokenHint?"تنظیم شده "+n.tokenHint+" (برای تغییر، توکن جدید را بنویسید)":"توکن API"}
+$("#whU").textContent=location.origin+w.path;$("#whK").textContent=w.key||"(از متغیر محیطی سرور)";$("#whRot").disabled=w.source==="env";$("#whCopy").disabled=!w.key}
+$("#cnSave").onclick=async()=>{const body={baseUrl:$("#cnU").value.trim(),tenant:$("#cnT").value.trim(),adminPhone:$("#cnP").value.trim()};if($("#cnK").value.trim())body.token=$("#cnK").value.trim();
+const r=await api("/api/connection",{method:"PUT",body:JSON.stringify(body)});const j=await r.json();$("#cnMsg").textContent=r.ok?"ذخیره شد.":"ثبت نشد: "+j.error;if(r.ok)loadConn()};
+$("#cnTest").onclick=async()=>{const m=$("#cnMsg");m.textContent="…";const r=await api("/api/connection/test",{method:"POST"});const j=await r.json();
+m.textContent=r.status===503?"ابتدا توکن را ذخیره کنید.":j.ok?"اتصال برقرار است.":j.error==="network"?"سرور نواتل در دسترس نیست (آدرس یا شبکه سرور را بررسی کنید).":"نواتل خطا داد (کد "+j.status+"): توکن یا tenant را بررسی کنید."};
+$("#whCopy").onclick=async()=>{try{await navigator.clipboard.writeText($("#whK").textContent);$("#cnMsg").textContent="کلید کپی شد."}catch(e){$("#cnMsg").textContent="کپی نشد؛ دستی انتخاب و کپی کنید."}};
+$("#whRot").onclick=async()=>{if(!confirm("کلید قبلی فوراً از کار می‌افتد و باید در نواتل عوض شود. ادامه می‌دهید؟"))return;const r=await api("/api/connection/webhook-key",{method:"POST"});$("#cnMsg").textContent=r.ok?"کلید جدید ساخته شد؛ آن را در نواتل بگذارید.":"ناموفق";loadConn()};
+setInterval(()=>{if(TOKEN&&!document.hidden&&!$("#app").hidden)refresh().catch(()=>{})},15000); // fallback if a proxy buffers the live stream
+if(TOKEN)start();else $("#login").hidden=false;
+<\/script>
+</body>
+</html>
+</script>
+<script type="text/plain" id="page-panel"><!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>پنل اپراتور</title>
+<style>
+:root{--bg:#f3f6fb;--s:#fff;--ink:#14213a;--mut:#5a6781;--line:#d9e1ee;--brand:#2457a4;--bi:#fff;--ok:#17734a;--okb:#e2f4ea;--wr:#8a5a00;--wb:#fff1d2;--er:#a32638;--eb:#fde6e9}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1626;--s:#16213a;--ink:#e8eefb;--mut:#9aa8c4;--line:#2a3a5c;--brand:#6c9bf0;--bi:#0e1626;--ok:#6fdca4;--okb:#10382a;--wr:#f3c56b;--wb:#3a2d0e;--er:#ff8c9b;--eb:#40131b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.8 Vazirmatn,Tahoma,sans-serif;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+main{max-width:1060px;margin:0 auto;padding:12px}
+h1{font-size:19px;margin:0}h2{font-size:16px;margin:0 0 8px}
+section{background:var(--s);border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}
+.muted{color:var(--mut);font-size:13px}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+.chip{display:inline-block;font-size:12px;padding:1px 9px;border-radius:99px;background:var(--wb);color:var(--wr);white-space:nowrap}
+.chip.ok{background:var(--okb);color:var(--ok)}.chip.er{background:var(--eb);color:var(--er)}
+dialog{background:var(--s);color:var(--ink);border:1px solid var(--line);border-radius:12px;max-width:92vw}dialog::backdrop{background:#0008}
+input,select,textarea{font:14px Vazirmatn,Tahoma,sans-serif;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px;max-width:100%}
+textarea{width:100%;min-height:80px}input.l{direction:ltr;text-align:left}
+button{font:600 13px Vazirmatn,Tahoma,sans-serif;border:1px solid var(--brand);background:var(--brand);color:var(--bi);border-radius:8px;padding:6px 12px;cursor:pointer}
+button.alt{background:transparent;color:var(--brand)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:10px}
+.sc{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:520px;font-size:13px}
+th,td{padding:6px 9px;border-bottom:1px solid var(--line);text-align:start;white-space:nowrap}td.l{direction:ltr;text-align:left}
+#popup{border:2px solid var(--brand);background:var(--s);border-radius:12px;padding:12px;margin:10px 0}
+.note{border-bottom:1px solid var(--line);padding:6px 0;font-size:13px}
+#login{max-width:380px;margin:18vh auto}[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+</style>
+</head>
+<body>
+<main id="login" hidden><section><h1>ورود به پنل اپراتور</h1>
+<div class="row"><input id="u" class="l" placeholder="نام کاربری" autocomplete="username" aria-label="نام کاربری"></div>
+<div class="row"><input id="p" class="l" type="password" placeholder="رمز عبور" autocomplete="current-password" aria-label="رمز عبور"><button id="go">ورود</button></div><p id="lerr" class="muted"></p></section></main>
+<main id="app" hidden>
+<section><div class="bar"><div><h1 id="who"></h1><span class="muted" id="ext"></span></div>
+<div class="row"><span id="live" class="chip">…</span><label class="muted">وضعیت من:
+<select id="pres" aria-label="وضعیت من"><option value="available">آماده</option><option value="busy">مشغول</option><option value="break">استراحت</option><option value="offline">آفلاین</option></select></label><button class="alt" id="pwb">تغییر رمز</button><button class="alt" id="out">خروج</button></div></div></section>
+
+<div id="popup" hidden><b>تماس ورودی</b> <span id="pNum" class="l"></span> <span id="pCust"></span>
+<div class="row"><button id="pOpen">باز کردن پرونده</button><button class="alt" id="pHide">بستن</button></div></div>
+
+<section id="ws" hidden><h2>پرونده تماس <span id="wsCall" class="muted"></span></h2>
+<div class="cols"><div><h2>مشتری</h2><div id="cust"></div></div>
+<div><h2>ثبت نتیجه تماس</h2>
+<div class="row"><select id="nOut" aria-label="نتیجه"><option value="resolved">حل شد</option><option value="needs_followup">نیازمند پیگیری</option><option value="transferred">منتقل شد</option><option value="no_answer">بی‌پاسخ</option><option value="wrong_number">شماره اشتباه</option><option value="other">سایر</option></select></div>
+<textarea id="nTxt" placeholder="یادداشت" aria-label="یادداشت"></textarea>
+<div class="row"><button id="nSave">ثبت</button><span id="nMsg" class="muted"></span></div><div id="notes"></div></div></div>
+<h2>سوابق مشتری</h2><div id="hist" class="muted">—</div></section>
+
+<section><h2>جست‌وجوی مشتری</h2><div class="row"><input id="q" placeholder="نام یا شماره (حداقل ۲ نویسه)" aria-label="جست‌وجوی مشتری"><button id="qGo">جست‌وجو</button></div><div id="qRes" class="muted"></div></section>
+<section><h2>تماس‌های اخیر</h2><div class="sc"><table><thead><tr><th>زمان</th><th>شماره</th><th>مشتری</th><th>جهت</th><th>نتیجه</th><th>اپراتور</th><th></th></tr></thead><tbody id="calls"></tbody></table></div><p id="noCalls" class="muted">هنوز تماسی ثبت نشده است.</p></section>
+<section><h2>وظایف پیگیری من</h2><div class="sc"><table><thead><tr><th>شماره</th><th>وضعیت</th><th>مسئول</th><th>عملیات</th></tr></thead><tbody id="tasks"></tbody></table></div><p id="noTasks" class="muted">وظیفه بازی نیست.</p><p id="dMsg" class="muted"></p></section>
+</main>
+<dialog id="pwd"><form method="dialog"><h2>تغییر رمز</h2>
+<div class="row"><input id="pwC" type="password" autocomplete="current-password" placeholder="رمز فعلی" aria-label="رمز فعلی"></div>
+<div class="row"><input id="pwN" type="password" autocomplete="new-password" placeholder="رمز جدید (حداقل ۱۰ نویسه)" aria-label="رمز جدید"></div>
+<div class="row"><button type="button" id="pwOk">ذخیره</button><button class="alt" value="cancel">لغو</button><span id="pwM" class="muted"></span></div></form></dialog>
+<script>
+const $=s=>document.querySelector(s);
+const OUT={answered:["پاسخ‌داده‌شده","ok"],missed:["ازدست‌رفته","er"],unanswered:["بی‌پاسخ","er"],in_progress:["در جریان",""]};
+const NO={resolved:"حل شد",needs_followup:"نیازمند پیگیری",transferred:"منتقل شد",no_answer:"بی‌پاسخ",wrong_number:"شماره اشتباه",other:"سایر"};
+let TOKEN=sessionStorage.getItem("cc-token")||"",ME=null,CUR={call:null,customer:null},CALLS=[];
+async function api(p,o={}){const r=await fetch(p,{...o,headers:{Authorization:"Bearer "+TOKEN,"Content-Type":"application/json",...(o.headers||{})}});
+if(r.status===401){logout();throw new Error("unauthorized")}return r}
+function logout(){TOKEN="";sessionStorage.removeItem("cc-token");$("#app").hidden=true;$("#login").hidden=false}
+function el(t,txt,cls){const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e}
+function cell(tr,v,cls){const td=el("td",v??"—",cls);tr.append(td);return td}
+function btn(label,fn,alt=true){const b=el("button",label,alt?"alt":"");b.style.marginInlineEnd="6px";b.onclick=fn;return b}
+const tm=d=>d?new Date(d).toLocaleString("fa-IR"):"—";
+$("#go").onclick=async()=>{const r=await fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:$("#u").value.trim(),password:$("#p").value})});
+if(r.ok){TOKEN=(await r.json()).token;sessionStorage.setItem("cc-token",TOKEN);$("#p").value="";boot()}else $("#lerr").textContent=r.status===429?"تلاش بیش از حد؛ کمی بعد دوباره امتحان کنید.":"نام کاربری یا رمز نادرست است."};
+$("#out").onclick=async()=>{try{await api("/api/logout",{method:"POST"})}catch(e){}logout()};
+$("#pres").onchange=()=>api("/api/me/presence",{method:"PUT",body:JSON.stringify({status:$("#pres").value})});
+
+async function loadCalls(){const {calls}=await(await api("/api/calls")).json();CALLS=calls;const tb=$("#calls");tb.innerHTML="";$("#noCalls").hidden=calls.length>0;
+for(const c of calls.slice(0,25)){const tr=el("tr");cell(tr,tm(c.startedAt));cell(tr,c.from,"l");cell(tr,c.customer);cell(tr,c.direction==="in"?"ورودی":c.direction==="out"?"خروجی":"—");
+const o=OUT[c.outcome],td=cell(tr,"");td.append(el("span",o[0],"chip "+o[1]));cell(tr,c.operator);
+cell(tr,"").append(btn("پرونده",()=>openCall(c)));tb.append(tr)}}
+async function loadTasks(){const {tasks}=await(await api("/api/tasks")).json();const mine=tasks.filter(t=>t.status==="open"&&(!t.assignedTo||t.assignedTo===ME.id));
+const tb=$("#tasks");tb.innerHTML="";$("#noTasks").hidden=mine.length>0;
+const L={open:"باز"};for(const t of mine){const tr=el("tr");cell(tr,t.customerNumber,"l");cell(tr,L[t.status]);cell(tr,t.assignedName||"بدون مسئول");const td=cell(tr,"");
+const act=(label,body)=>td.append(btn(label,async()=>{await api("/api/tasks/"+encodeURIComponent(t.callKey),{method:"POST",body:JSON.stringify(body)});loadTasks()}));
+if(!t.assignedTo)act("برمی‌دارم",{assignToMe:true});act("پیگیری شد",{status:"done"});act("پیگیری نشد",{status:"not_followed"});
+if(t.customerNumber)td.append(btn("تماس",()=>dial(t.customerNumber)));tb.append(tr)}}
+async function dial(num){const m=$("#dMsg");m.textContent="…";const r=await api("/api/click2dial",{method:"POST",body:JSON.stringify({to:num})});const j=await r.json();
+m.textContent=r.ok?"درخواست ارسال شد؛ تلفن نواتل شما زنگ می‌خورد.":j.error==="not_connected"?"API نواتل هنوز تنظیم نشده.":"ناموفق: "+(j.error||r.status)}
+
+async function openCall(c,cust){CUR.call=c;$("#ws").hidden=false;$("#wsCall").textContent=c.from+" · "+tm(c.startedAt);$("#nMsg").textContent="";$("#popup").hidden=true;
+let customer=cust||null;if(!customer&&c.from){const j=await(await api("/api/customers?q="+encodeURIComponent(c.from))).json();customer=j.customers[0]||null}
+renderCustomer(customer,c.from);loadNotes();$("#ws").scrollIntoView({behavior:"smooth"})}
+async function loadNotes(){const box=$("#notes");box.innerHTML="";if(!CUR.call)return;const {notes}=await(await api("/api/calls/"+encodeURIComponent(CUR.call.callKey)+"/notes")).json();
+for(const n of notes){const d=el("div",null,"note");d.append(el("b",n.userName+" · "+NO[n.outcome]+" · "),el("span",tm(n.at)),el("div",n.text));box.append(d)}}
+function renderCustomer(c,phone,msg){CUR.customer=c;const box=$("#cust");box.innerHTML="";
+const name=el("input");name.placeholder="نام مشتری";name.setAttribute("aria-label","نام مشتری");name.value=c?c.name:"";
+const note=el("textarea");note.placeholder="توضیحات مشتری";note.setAttribute("aria-label","توضیحات مشتری");note.value=c?c.note:"";
+const ph=el("input","",null);ph.className="l";ph.setAttribute("aria-label","شماره‌ها");ph.value=c?c.phones.join(", "):(phone||"");
+box.append(name,el("div",null),ph,note);const m=el("span","","muted"),row=el("div",null,"row");
+row.append(btn(c?"ذخیره":"ایجاد مشتری",async()=>{const body={name:name.value,note:note.value,phones:ph.value.split(/[,،\s]+/).filter(Boolean)};
+const r=c?await api("/api/customers/"+c.id,{method:"PUT",body:JSON.stringify(body)}):await api("/api/customers",{method:"POST",body:JSON.stringify(body)});const j=await r.json();
+if(!r.ok){m.textContent=r.status===409?"این شماره برای مشتری دیگری ثبت شده.":"نام و حداقل یک شماره معتبر لازم است.";return}
+renderCustomer(j.customer,phone,"ذخیره شد.")},false));
+if(c)for(const p of c.phones)row.append(btn("تماس با "+p,()=>dial(p)));if(msg)m.textContent=msg;row.append(m);box.append(row);
+const h=$("#hist");h.textContent=c?"…":"مشتری جدید؛ هنوز سابقه‌ای نیست.";if(c)loadHist(c.id)}
+async function loadHist(id){const j=await(await api("/api/customers/"+id)).json();const h=$("#hist");h.innerHTML="";
+h.append(el("div","تماس‌ها: "+j.calls.length.toLocaleString("fa-IR")+" · یادداشت‌ها: "+j.notes.length.toLocaleString("fa-IR")));
+for(const n of j.notes.slice(0,10)){const d=el("div",null,"note");d.append(el("b",n.userName+" · "+NO[n.outcome]+" · "),el("span",tm(n.at)),el("div",n.text));h.append(d)}}
+$("#nSave").onclick=async()=>{const m=$("#nMsg");if(!CUR.call){return}
+const r=await api("/api/calls/"+encodeURIComponent(CUR.call.callKey)+"/notes",{method:"POST",body:JSON.stringify({text:$("#nTxt").value,outcome:$("#nOut").value,customerId:CUR.customer?CUR.customer.id:undefined})});
+if(!r.ok){m.textContent="متن یادداشت لازم است.";return}m.textContent="ثبت شد.";$("#nTxt").value="";loadNotes();loadTasks();if(CUR.customer)loadHist(CUR.customer.id)};
+$("#qGo").onclick=async()=>{const box=$("#qRes");box.innerHTML="";const q=$("#q").value.trim();if(q.length<2){box.textContent="حداقل ۲ نویسه.";return}
+const {customers}=await(await api("/api/customers?q="+encodeURIComponent(q))).json();if(!customers.length){box.textContent="مشتری‌ای پیدا نشد.";return}
+for(const c of customers){const d=el("div",null,"row");d.append(el("b",c.name),el("span",c.phones.join("، "),"l"),btn("باز کردن",()=>{CUR.call=CUR.call||null;$("#ws").hidden=false;$("#wsCall").textContent="";renderCustomer(c,c.phones[0]);loadNotes()}));box.append(d)}};
+
+let POP=null;
+function popup(p){POP=p;$("#pNum").textContent=p.from||"ناشناس";$("#pCust").textContent=p.customer?"· "+p.customer.name:"· مشتری جدید";$("#popup").hidden=false}
+$("#pHide").onclick=()=>{$("#popup").hidden=true};
+$("#pOpen").onclick=async()=>{await loadCalls();const c=CALLS.find(x=>x.callKey===POP.callKey)||{callKey:POP.callKey,from:POP.from,startedAt:POP.at};openCall(c,POP.customer)};
+async function stream(){const L=$("#live");L.textContent="زنده: در حال اتصال";L.className="chip";
+try{const r=await api("/api/stream");L.textContent="زنده: وصل";L.className="chip ok";const rd=r.body.getReader(),dec=new TextDecoder();let buf="";
+for(;;){const {done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;
+while((i=buf.indexOf("\n\n"))>=0){const blk=buf.slice(0,i);buf=buf.slice(i+2);
+if(blk.startsWith("event: incoming")){try{popup(JSON.parse(blk.split("data: ")[1]))}catch(e){}loadCalls()}else if(blk.includes("data: changed")){loadCalls();loadTasks()}}}}catch(e){}
+L.textContent="زنده: قطع، تلاش مجدد";L.className="chip er";setTimeout(()=>TOKEN&&stream(),3000)}
+async function boot(){$("#login").hidden=true;
+try{const me=await(await api("/api/me")).json();ME=me.user;$("#who").textContent=ME.displayName;$("#ext").textContent=ME.extension?"داخلی "+ME.extension:"داخلی تعریف نشده؛ تماس خروجی ممکن نیست.";
+$("#app").hidden=false;if(me.presence)$("#pres").value=me.presence.status;else api("/api/me/presence",{method:"PUT",body:JSON.stringify({status:"available"})});
+await Promise.all([loadCalls(),loadTasks()]);stream()}catch(e){}}
+
+$("#pwb").onclick=()=>{$("#pwC").value=$("#pwN").value="";$("#pwM").textContent="";$("#pwd").showModal()};
+$("#pwOk").onclick=async()=>{const r=await api("/api/me/password",{method:"POST",body:JSON.stringify({current:$("#pwC").value,newPassword:$("#pwN").value})});
+if(r.ok){$("#pwd").close();alert("رمز تغییر کرد؛ دستگاه‌های دیگر خارج شدند.")}else $("#pwM").textContent=r.status===403?"رمز فعلی نادرست است.":"رمز جدید حداقل ۱۰ نویسه و متفاوت باشد."};
+setInterval(()=>{if(TOKEN&&ME&&!document.hidden){loadCalls().catch(()=>{});loadTasks().catch(()=>{})}},15000); // fallback if a proxy buffers the live stream
+setInterval(()=>{if(TOKEN&&!document.hidden&&!$("#app").hidden){loadCalls().catch(()=>{});loadTasks().catch(()=>{})}},15000); // fallback if a proxy buffers the live stream
+if(TOKEN)boot();else $("#login").hidden=false;
+<\/script>
+</body>
+</html>
+</script>
+<script>
+const SHIM=`<script>(function(){
+const mem={};try{Object.defineProperty(window,"sessionStorage",{configurable:true,value:{getItem:function(k){return k in mem?mem[k]:null},setItem:function(k,v){mem[k]=String(v)},removeItem:function(k){delete mem[k]}}})}catch(e){}
+const pend=new Map(),strm=new Map();let seq=0;
+window.addEventListener("message",function(e){const m=e.data;if(!m)return;
+if(m.demoRes){const p=pend.get(m.demoRes);if(p){pend.delete(m.demoRes);p(m)}}
+else if(m.demoChunk){const c=strm.get(m.demoChunk);if(!c)return;if(m.end){try{c.close()}catch(x){}strm.delete(m.demoChunk)}else c.enqueue(new TextEncoder().encode(m.text))}
+else if(m.demoFill){const u=document.querySelector("#u"),p=document.querySelector("#p");if(u&&p){u.value=m.demoFill.u;p.value=m.demoFill.p;document.querySelector("#go").click()}}});
+window.fetch=async function(url,opts){opts=opts||{};let body=null;
+if(opts.body!=null){body=opts.body instanceof Blob?await opts.body.arrayBuffer():new TextEncoder().encode(String(opts.body)).buffer}
+const id=++seq,headers={},h=opts.headers||{};for(const k in h)headers[k]=h[k];
+const res=await new Promise(function(r){pend.set(id,r);parent.postMessage({demoReq:id,url:String(url),method:opts.method||"GET",headers:headers,body:body},"*",body?[body]:[])});
+if(res.kind==="stream")return new Response(new ReadableStream({start:function(c){strm.set(id,c)}}),{status:200,headers:{"Content-Type":"text/event-stream"}});
+if(res.kind==="bin")return new Response(res.body,{status:res.status,headers:{"Content-Type":res.mime}});
+return new Response(JSON.stringify(res.body),{status:res.status,headers:{"Content-Type":"application/json"}})};
+})();<\/script>`;
+const raw=id=>document.getElementById(id).textContent.replace(/<\\\/script/g,"</script");
+const PAGES={dash:raw("page-dash").replace('location.href="/panel"','parent.postMessage({demoGo:"panel"},"*")').replace('<a href="/panel" class="muted">','<a href="#" class="muted" onclick="parent.postMessage({demoGo:\'panel\'},\'*\');return false">'),panel:raw("page-panel")};
+const F={dash:document.getElementById("fDash"),panel:document.getElementById("fPanel")};
+function load(name,cb){const f=F[name];f.onload=cb?()=>{f.onload=null;setTimeout(cb,150)}:null;f.srcdoc=PAGES[name].replace("<head>","<head>"+SHIM)}
+function show(name){F.dash.hidden=name!=="dash";F.panel.hidden=name!=="panel";tDash.className=name==="dash"?"on":"alt";tPanel.className=name==="panel"?"on":"alt"}
+const tDash=document.getElementById("tDash"),tPanel=document.getElementById("tPanel"),toast=document.getElementById("toast");
+tDash.onclick=()=>show("dash");tPanel.onclick=()=>show("panel");
+function quick(u){const name=u==="sara"||u==="reza"?"panel":"dash";show(name);load(name,()=>F[name].contentWindow.postMessage({demoFill:{u:u,p:D.PW}},"*"))}
+document.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>quick(b.dataset.q));
+const say=t=>{toast.textContent=t;clearTimeout(say.t);say.t=setTimeout(()=>toast.textContent="",5000)};
+document.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{const r=D.simulate(b.dataset.s);say(r?"رویداد ارسال شد.":"ابتدا یک تماس ورودی بسازید.")});
+document.getElementById("reset").onclick=()=>{D.S.streams.forEach(s=>s.close());D.S.streams=[];D.S.sessions.clear();D.S.presence.clear();D.seed();load("dash");load("panel");show("dash");say("داده‌ها بازنشانی شد.")};
+window.addEventListener("message",async e=>{const m=e.data;if(!m)return;
+if(m.demoGo){show(m.demoGo);if(D.lastLogin)setTimeout(()=>F[m.demoGo].contentWindow.postMessage({demoFill:D.lastLogin},"*"),200);return}
+if(m.demoReq){const src=e.source,r=await D.api({url:m.url,method:m.method,headers:m.headers,body:m.body});
+if(r.kind==="stream"){const s={user:r.user,send:t=>{try{src.postMessage({demoChunk:m.demoReq,text:t},"*")}catch(x){D.removeStream(s)}},close:()=>{try{src.postMessage({demoChunk:m.demoReq,end:true},"*")}catch(x){}}};D.addStream(s);src.postMessage({demoRes:m.demoReq,status:200,kind:"stream"},"*");return}
+src.postMessage({demoRes:m.demoReq,status:r.status,kind:r.kind,body:r.body,mime:r.mime},"*",r.kind==="bin"?[r.body]:[])}});
+load("dash");load("panel");
+</script>
+</body>
+</html>

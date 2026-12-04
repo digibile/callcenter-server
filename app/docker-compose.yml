@@ -1,0 +1,10 @@
+# Put real values in .env (copy .env.example). Terminate TLS in front (nginx/Caddy/etc.): never expose port 8080 plainly.
+services:
+  callcenter:
+    build: .
+    env_file: .env
+    ports: ["127.0.0.1:8080:8080"]
+    volumes: ["callcenter-data:/data"]
+    restart: unless-stopped
+volumes:
+  callcenter-data:

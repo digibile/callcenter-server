@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>پیش‌نمایش زنده مرکز تماس هوشمند (نسخه نمایشی داخل مرورگر)</title>
+<style>
+:root{--bg:#eef2f9;--s:#fff;--ink:#14213a;--mut:#5a6781;--line:#d9e1ee;--brand:#2457a4;--bi:#fff;--wr:#8a5a00;--wb:#fff1d2}
+@media (prefers-color-scheme:dark){:root{--bg:#0b1220;--s:#16213a;--ink:#e8eefb;--mut:#9aa8c4;--line:#2a3a5c;--brand:#6c9bf0;--bi:#0e1626;--wr:#f3c56b;--wb:#3a2d0e}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:400 14px/1.8 Vazirmatn,Tahoma,sans-serif}
+header{padding:10px 14px;background:var(--s);border-bottom:1px solid var(--line)}
+.notice{background:var(--wb);color:var(--wr);border-inline-start:4px solid var(--wr);padding:8px 12px;border-radius:8px;margin-bottom:8px}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:4px 0}
+button{font:600 13px Vazirmatn,Tahoma,sans-serif;border:1px solid var(--brand);background:var(--brand);color:var(--bi);border-radius:8px;padding:5px 11px;cursor:pointer}
+button.alt{background:transparent;color:var(--brand)}button.on{outline:2px solid var(--ink)}
+.muted{color:var(--mut);font-size:12.5px}code{background:var(--bg);padding:0 6px;border-radius:6px;direction:ltr;unicode-bidi:embed}
+#frames{padding:10px 14px}iframe{width:100%;height:calc(100vh - 20px);min-height:640px;border:1px solid var(--line);border-radius:10px;background:var(--s)}
+#toast{color:var(--brand);font-weight:600}
+</style>
+</head>
+<body>
+<header>
+<div class="notice"><b>نسخه نمایشی داخل مرورگر.</b> این فایل همان داشبورد و پنل اپراتور برنامه واقعی را با همان منطق اجرا می‌کند، ولی داده‌ها نمونه و فقط در همین صفحه‌اند و به نواتل وصل نیست (شماره‌گیری، ازدست‌رفته‌های نواتل و ضبط‌ها «هنوز متصل نشده» می‌گویند). با بستن صفحه همه‌چیز پاک می‌شود.</div>
+<div class="row"><b>ورود سریع:</b>
+<button class="alt" data-q="admin">مدیرکل</button><button class="alt" data-q="sup">سرپرست</button><button class="alt" data-q="sara">اپراتور سارا (۱۰۱)</button><button class="alt" data-q="reza">اپراتور رضا (۱۰۲)</button><button class="alt" data-q="view1">گزارش‌گیر</button>
+<span class="muted">رمز همه: <code>demo-pass-1234</code></span></div>
+<div class="row"><b>نمای:</b><button id="tDash" class="on">داشبورد مدیر</button><button id="tPanel" class="alt">پنل اپراتور</button></div>
+<div class="row"><b>شبیه‌سازی رویداد Webhook نواتل:</b>
+<button class="alt" data-s="ring101">تماس ورودی به ۱۰۱ (مشتری آشنا)</button><button class="alt" data-s="ring102">تماس ورودی به ۱۰۲ (شماره ناشناس)</button>
+<button class="alt" data-s="answer">پاسخ داده شد</button><button class="alt" data-s="hangup">پایان تماس</button><button class="alt" data-s="miss">بی‌پاسخ ماند</button>
+<button class="alt" id="reset">بازنشانی داده‌ها</button><span id="toast"></span></div>
+<div class="muted">برای دیدن «نمایش پرونده هنگام زنگ»: با «اپراتور سارا» وارد پنل شوید، بعد «تماس ورودی به ۱۰۱» را بزنید.</div>
+</header>
+<div id="frames"><iframe id="fDash" title="داشبورد مدیر"></iframe><iframe id="fPanel" title="پنل اپراتور" hidden></iframe></div>
+
+<script>/*BUNDLE*/</script>
+<script>/*BACKEND*/</script>
+<script type="text/plain" id="page-dash">/*PAGE_DASH*/</script>
+<script type="text/plain" id="page-panel">/*PAGE_PANEL*/</script>
+<script>
+const SHIM=`<script>(function(){
+const mem={};try{Object.defineProperty(window,"sessionStorage",{configurable:true,value:{getItem:function(k){return k in mem?mem[k]:null},setItem:function(k,v){mem[k]=String(v)},removeItem:function(k){delete mem[k]}}})}catch(e){}
+const pend=new Map(),strm=new Map();let seq=0;
+window.addEventListener("message",function(e){const m=e.data;if(!m)return;
+if(m.demoRes){const p=pend.get(m.demoRes);if(p){pend.delete(m.demoRes);p(m)}}
+else if(m.demoChunk){const c=strm.get(m.demoChunk);if(!c)return;if(m.end){try{c.close()}catch(x){}strm.delete(m.demoChunk)}else c.enqueue(new TextEncoder().encode(m.text))}
+else if(m.demoFill){const u=document.querySelector("#u"),p=document.querySelector("#p");if(u&&p){u.value=m.demoFill.u;p.value=m.demoFill.p;document.querySelector("#go").click()}}});
+window.fetch=async function(url,opts){opts=opts||{};let body=null;
+if(opts.body!=null){body=opts.body instanceof Blob?await opts.body.arrayBuffer():new TextEncoder().encode(String(opts.body)).buffer}
+const id=++seq,headers={},h=opts.headers||{};for(const k in h)headers[k]=h[k];
+const res=await new Promise(function(r){pend.set(id,r);parent.postMessage({demoReq:id,url:String(url),method:opts.method||"GET",headers:headers,body:body},"*",body?[body]:[])});
+if(res.kind==="stream")return new Response(new ReadableStream({start:function(c){strm.set(id,c)}}),{status:200,headers:{"Content-Type":"text/event-stream"}});
+if(res.kind==="bin")return new Response(res.body,{status:res.status,headers:{"Content-Type":res.mime}});
+return new Response(JSON.stringify(res.body),{status:res.status,headers:{"Content-Type":"application/json"}})};
+})();<\/script>`;
+const raw=id=>document.getElementById(id).textContent.replace(/<\\\/script/g,"</script");
+const PAGES={dash:raw("page-dash").replace('location.href="/panel"','parent.postMessage({demoGo:"panel"},"*")').replace('<a href="/panel" class="muted">','<a href="#" class="muted" onclick="parent.postMessage({demoGo:\'panel\'},\'*\');return false">'),panel:raw("page-panel")};
+const F={dash:document.getElementById("fDash"),panel:document.getElementById("fPanel")};
+function load(name,cb){const f=F[name];f.onload=cb?()=>{f.onload=null;setTimeout(cb,150)}:null;f.srcdoc=PAGES[name].replace("<head>","<head>"+SHIM)}
+function show(name){F.dash.hidden=name!=="dash";F.panel.hidden=name!=="panel";tDash.className=name==="dash"?"on":"alt";tPanel.className=name==="panel"?"on":"alt"}
+const tDash=document.getElementById("tDash"),tPanel=document.getElementById("tPanel"),toast=document.getElementById("toast");
+tDash.onclick=()=>show("dash");tPanel.onclick=()=>show("panel");
+function quick(u){const name=u==="sara"||u==="reza"?"panel":"dash";show(name);load(name,()=>F[name].contentWindow.postMessage({demoFill:{u:u,p:D.PW}},"*"))}
+document.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>quick(b.dataset.q));
+const say=t=>{toast.textContent=t;clearTimeout(say.t);say.t=setTimeout(()=>toast.textContent="",5000)};
+document.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{const r=D.simulate(b.dataset.s);say(r?"رویداد ارسال شد.":"ابتدا یک تماس ورودی بسازید.")});
+document.getElementById("reset").onclick=()=>{D.S.streams.forEach(s=>s.close());D.S.streams=[];D.S.sessions.clear();D.S.presence.clear();D.seed();load("dash");load("panel");show("dash");say("داده‌ها بازنشانی شد.")};
+window.addEventListener("message",async e=>{const m=e.data;if(!m)return;
+if(m.demoGo){show(m.demoGo);if(D.lastLogin)setTimeout(()=>F[m.demoGo].contentWindow.postMessage({demoFill:D.lastLogin},"*"),200);return}
+if(m.demoReq){const src=e.source,r=await D.api({url:m.url,method:m.method,headers:m.headers,body:m.body});
+if(r.kind==="stream"){const s={user:r.user,send:t=>{try{src.postMessage({demoChunk:m.demoReq,text:t},"*")}catch(x){D.removeStream(s)}},close:()=>{try{src.postMessage({demoChunk:m.demoReq,end:true},"*")}catch(x){}}};D.addStream(s);src.postMessage({demoRes:m.demoReq,status:200,kind:"stream"},"*");return}
+src.postMessage({demoRes:m.demoReq,status:r.status,kind:r.kind,body:r.body,mime:r.mime},"*",r.kind==="bin"?[r.body]:[])}});
+load("dash");load("panel");
+</script>
+</body>
+</html>

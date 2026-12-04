@@ -1,0 +1,17 @@
+{
+  "name": "novatel-integration",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Novatel/Matama cloud PBX integration layer (CDR, click-to-dial, recordings, voicemail, call webhook)",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "start": "node src/main.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.6.0"
+  }
+}
