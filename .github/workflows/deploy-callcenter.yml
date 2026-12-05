@@ -93,7 +93,7 @@ jobs:
         run: |
           set -euo pipefail
           ssh -i ~/.ssh/winox_deploy -o IdentitiesOnly=yes "${SERVER_USER}@${SERVER_HOST}" \
-            'test -x /opt/callcenter/deploy/sip/install-asterisk-22.sh && bash /opt/callcenter/deploy/sip/install-asterisk-22.sh'
+            'set -e; test -s /opt/callcenter/deploy/sip/install-asterisk-22.sh || { echo "Asterisk installer file is missing"; exit 1; }; bash /opt/callcenter/deploy/sip/install-asterisk-22.sh'
 
       - name: Verify Asterisk host after installation
         env:
