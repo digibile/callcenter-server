@@ -48,11 +48,9 @@ verify() {
   local user pass
   user="$(env_get ADMIN_USERNAME)"; pass="$(env_get ADMIN_PASSWORD)"
   if [ -n "$pass" ]; then
-    code="$(curl -s -o /dev/null -w '%{http_code}' -X POST "$base/api/login" -H 'Content-Type: application/json' -d "{\"username\":\"$user\",\"password\":\"$pass\"}")"
-    [ "$code" = "200" ] || fail "admin login returned HTTP $code"
-    echo "admin login: OK"
+    echo "admin login: skipped (browser login now requires a numeric CAPTCHA)."
     sed -i 's/^ADMIN_PASSWORD=.*/ADMIN_PASSWORD=/' "$INSTALL_DIR/.env"
-    echo "ADMIN_PASSWORD removed from .env (it is only needed on the very first start)."
+    echo "ADMIN_PASSWORD removed from .env (it is only needed on the first start)."
   else
     echo "admin login: skipped (no ADMIN_PASSWORD in .env)"
   fi
