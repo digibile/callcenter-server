@@ -5,6 +5,7 @@ import { createApp } from "./app.ts";
 import { dirname, join } from "node:path";
 import { chmodSync, existsSync, mkdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { MemoryStore, SqliteStore } from "./store.ts";
+import { createAsteriskAiBootstrap } from "./asterisk-bootstrap.ts";
 
 const env = process.env;
 const dbFile = env.DATABASE_FILE ?? "./data/callcenter.db";
@@ -36,6 +37,35 @@ try {
   process.exit(1);
 }
 const { server, purge, setupToken } = app;
+
+// Live Asterisk/AI answering is optional and fail-closed. It starts only when both
+// explicit feature gates, the human fallback, an AI provider, and approved Persian KB exist.
+let asteriskAiRuntime: { stop(): Promise<void>; start(): Promise<boolean> } | null = null;
+try {
+  const bootstrap = createAsteriskAiBootstrap(store, env);
+  if (bootstrap.status === "ready") {
+    asteriskAiRuntime = bootstrap.runtime;
+    void bootstrap.runtime.start().then((started) => {
+      if (started) console.log("[asterisk-ai] ARI media runtime connected");
+    }).catch((error) => {
+      console.error("[asterisk-ai] runtime not started:", (error as Error).message);
+      const runtime = asteriskAiRuntime;
+      asteriskAiRuntime = null;
+      if (runtime) void runtime.stop().catch(() => undefined);
+    });
+  } else if (env.ASTERISK_AI_ENABLED === "1") {
+    console.error("[asterisk-ai] runtime remains disabled:", bootstrap.reason);
+  }
+} catch (error) {
+  console.error("[asterisk-ai] configuration rejected; call routing remains unchanged:", (error as Error).message);
+}
+const stopAsteriskAi = () => {
+  const runtime = asteriskAiRuntime;
+  asteriskAiRuntime = null;
+  if (runtime) void runtime.stop().catch(() => undefined);
+};
+process.once("SIGTERM", stopAsteriskAi);
+process.once("SIGINT", stopAsteriskAi);
 
 // Existing installations can set SUPERADMIN_PASSWORD in the process environment to
 // create or rotate the dedicated superadmin credential. The secret is never written to disk or logged.
