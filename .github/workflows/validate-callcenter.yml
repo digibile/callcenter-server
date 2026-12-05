@@ -117,7 +117,7 @@ jobs:
           printf '[general]\\n' > "$tmp/ari.conf"
           APP_DIR="$tmp/app" SIP_ENV="$tmp/sip.env" ASTERISK_ENV="$tmp/ari.conf" \
             bash app/deploy/sip/voice-host-preflight.sh > "$tmp/preflight.log"
-          grep -q 'ASTERISK_AI_ENABLED=OFF (explicit)' "$tmp/preflight.log"
+          grep -q 'asterisk_ai_enabled=OFF (explicit)' "$tmp/preflight.log"
           grep -q 'ASTERISK_ARI_PASSWORD=configured' "$tmp/preflight.log"
           grep -q 'AI_API_KEY=configured' "$tmp/preflight.log"
           grep -q 'NOVATEL_SIP_PASSWORD=configured' "$tmp/preflight.log"
