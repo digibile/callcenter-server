@@ -25,6 +25,10 @@ test("webhook events become calls with operator/customer attribution, stats and 
     assert.equal(t.task.assignedTo, a.store.userAuth("op1")!.user.id);
     assert.equal((await op("/api/tasks/x1", { method: "POST", body: JSON.stringify({ status: "x" }) })).status, 400);
     assert.equal((await (await op("/api/status")).json()).webhookEvents, 2);
+    const webhookAudit = a.store.recentAudit(20).filter((e) => e.action === "webhook.received");
+    assert.equal(webhookAudit.length, 3); // ringing, hangup, and duplicate delivery are all visible
+    assert.equal((webhookAudit[2].detail as any).duplicate, true);
+    assert.equal(JSON.stringify(webhookAudit).includes("09388227018"), false); // audit metadata never stores caller numbers
     assert.ok(a.store.recentAudit(20).some((e) => e.action === "task.status" && (e.detail as any).by === "op1"));
   } finally { a.done(); }
 });
