@@ -620,7 +620,7 @@ export function createApp(cfg: AppConfig): { server: Server; store: AppStore; pu
         }
         const n = new Date();
         try {
-          await nv0.missedCalls({ from_date: `${stamp(n).slice(0, 10)} 00:00:00`, to_date: stamp(n), limit: 1 }, 0);
+          await nv0.cdrLogs({ from_date: `${stamp(n).slice(0, 10)} 00:00:00`, to_date: stamp(n) }, 0);
           const origin = new URL(storedConn()?.baseUrl ?? "https://matama-net.ir").origin;
           log(user, "matama.connection.test", { ok: true, origin, tenantConfigured: Boolean(storedConn()?.tenant) });
           console.info("[matama-connection-test] success", JSON.stringify({ origin, tenantConfigured: Boolean(storedConn()?.tenant) }));
@@ -631,7 +631,7 @@ export function createApp(cfg: AppConfig): { server: Server; store: AppStore; pu
             kind: httpError ? "http" : "network",
             status: httpError ? e.status : null,
             origin: httpError ? e.origin : (storedConn()?.baseUrl ?? "https://matama-net.ir"),
-            endpoint: httpError ? e.endpoint : "/api/v1/cdr/canceled/noanswer/cumulative/0",
+            endpoint: httpError ? e.endpoint : "/cdr/api/v2/cdr/cdrLogs/{tenant}/0",
             contentType: httpError ? e.contentType : null,
             requestId: httpError ? e.requestId : null,
             tenantConfigured: Boolean(storedConn()?.tenant),
