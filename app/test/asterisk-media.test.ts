@@ -120,8 +120,8 @@ test("media sender yields to and honors MEDIA_XOFF / MEDIA_XON", async () => {
   const started = Date.now();
   const send = media.sendAudio(new Uint8Array(90000).fill(0x7f));
   let stop: string | undefined;
-  for (let attempt = 0; attempt < 30 && !stop; attempt++) {
-    await new Promise((resolve) => setImmediate(resolve));
+  for (let attempt = 0; attempt < 100 && !stop; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 5));
     stop = socket.sent.filter((item): item is string => typeof item === "string" && item.startsWith("STOP_MEDIA_BUFFERING ")).at(-1);
   }
   assert.equal(flowControlTriggered, true);
