@@ -20,11 +20,17 @@ export type ClientConfig = {
 export class NovatelApiError extends Error {
   status: number;
   endpoint: string;
-  constructor(status: number, endpoint: string, message: string) {
+  origin: string;
+  contentType: string | null;
+  requestId: string | null;
+  constructor(status: number, endpoint: string, message: string, origin = "", contentType: string | null = null, requestId: string | null = null) {
     super(`Novatel API ${status} at ${endpoint}: ${message}`);
     this.name = "NovatelApiError";
     this.status = status;
     this.endpoint = endpoint;
+    this.origin = origin;
+    this.contentType = contentType;
+    this.requestId = requestId;
   }
 }
 
@@ -65,13 +71,23 @@ export class NovatelClient {
           signal: AbortSignal.timeout(this.timeoutMs),
         });
         if (res.ok) return res;
-        const err = new NovatelApiError(res.status, path, (await res.text().catch(() => "")).slice(0, 300));
+        // Keep upstream response bodies out of logs and UI: they can contain caller data or provider internals.
+        const err = new NovatelApiError(
+          res.status,
+          path,
+          `upstream returned HTTP ${res.status}`,
+          new URL(url).origin,
+          res.headers.get("content-type"),
+          res.headers.get("x-request-id") ?? res.headers.get("request-id"),
+        );
         if (!isRetriable(res.status)) throw err;
         last = err;
       } catch (e) {
         if (e instanceof NovatelApiError && !isRetriable(e.status)) {
           console.error("[matama-api] request rejected", JSON.stringify({
-            method, endpoint: path, status: e.status, attempt: attempt + 1,
+            method, origin: e.origin, endpoint: path, status: e.status,
+            contentType: e.contentType, requestId: e.requestId, attempt: attempt + 1,
+            tenantConfigured: Boolean(this.tenant),
           }));
           throw e;
         }
@@ -81,8 +97,12 @@ export class NovatelClient {
     }
     console.error("[matama-api] request failed after retries", JSON.stringify({
       method,
+      origin: last instanceof NovatelApiError ? last.origin : new URL(url).origin,
       endpoint: path,
       status: last instanceof NovatelApiError ? last.status : null,
+      contentType: last instanceof NovatelApiError ? last.contentType : null,
+      requestId: last instanceof NovatelApiError ? last.requestId : null,
+      tenantConfigured: Boolean(this.tenant),
       errorName: last instanceof Error ? last.name : "UnknownError",
       attempts: this.maxRetries + 1,
     }));
