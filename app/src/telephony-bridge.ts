@@ -17,7 +17,7 @@ export interface TelephonyConversation {
   greeting(call: InboundTelephonyCall): Promise<Uint8Array>;
   processUtterance(call: InboundTelephonyCall, audio: Uint8Array): Promise<
     | { type: "speak"; audio: Uint8Array }
-    | { type: "handoff"; queue: string }
+    | { type: "handoff"; queue: string; audio?: Uint8Array }
     | { type: "hangup" }
   >;
   close(callId: string): Promise<void>;
@@ -58,7 +58,7 @@ export class TelephonyAiBridge {
     if (!call) return "ignored";
     const result = await this.conversation.processUtterance(call, audio);
     if (result.type === "speak") { await this.control.play(callId, result.audio); return "spoken"; }
-    if (result.type === "handoff") { await this.control.handoff(callId, result.queue); await this.finish(callId); return "handed_off"; }
+    if (result.type === "handoff") { if (result.audio?.byteLength) await this.control.play(callId, result.audio); await this.control.handoff(callId, result.queue); await this.finish(callId); return "handed_off"; }
     await this.control.hangup(callId); await this.finish(callId); return "hung_up";
   }
   async onHangup(callId: string): Promise<void> {
