@@ -118,6 +118,7 @@ export class AsteriskAriClient {
         } catch { /* malformed event frames are ignored; no payload is logged */ }
       });
       socket.on("error", () => { clearTimeout(timer); reject(new Error("Asterisk ARI event WebSocket error")); });
+      socket.on("close", () => { clearTimeout(timer); reject(new Error("Asterisk ARI event WebSocket closed before connecting")); });
     });
   }
 
