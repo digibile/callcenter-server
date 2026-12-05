@@ -43,12 +43,16 @@ test("media socket waits for MEDIA_START and buffers binary playback", async () 
   socket.text("MEDIA_START connection_id:demo channel:WebSocket/demo channel_id:demo format:ulaw optimal_frame_size:160 ptime:20");
   await media.waitUntilReady();
   const send = media.sendAudio(new Uint8Array(161).fill(0x7f));
-  await new Promise((resolve) => setImmediate(resolve));
+  let stop: string | undefined;
+  for (let attempt = 0; attempt < 20 && !stop; attempt++) {
+    await new Promise((resolve) => setImmediate(resolve));
+    stop = socket.sent.filter((item): item is string => typeof item === "string" && item.startsWith("STOP_MEDIA_BUFFERING ")).at(-1);
+  }
   assert.equal(socket.sent[0], "START_MEDIA_BUFFERING");
   assert.ok(socket.sent[1] instanceof Uint8Array);
   assert.equal((socket.sent[1] as Uint8Array).length, 320);
-  const correlation = String(socket.sent[2]).split(/\s+/)[1];
-  socket.text("MEDIA_BUFFERING_COMPLETED " + correlation);
+  assert.ok(stop);
+  socket.text("MEDIA_BUFFERING_COMPLETED " + stop.split(/\s+/)[1]);
   await send;
   media.close();
 });
