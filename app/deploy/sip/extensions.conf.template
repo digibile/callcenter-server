@@ -1,0 +1,5 @@
+; Safe default: no calls are answered or redirected until an approved AI call bridge exists.
+[from-novatel-unrouted]
+exten => _X!,1,NoOp(Unrouted Novatel inbound call; AI bridge is not enabled)
+ same => n,Log(WARNING,Novatel inbound call received but no approved call route is configured)
+ same => n,Hangup(21)
