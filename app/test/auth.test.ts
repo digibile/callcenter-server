@@ -26,7 +26,7 @@ test("login, session, logout; bad credentials; webhook key is separate", async (
     const t = await a.login("root");
     assert.ok(t && t.length > 30);
     const me = await (await a.raw("/api/me", {}, t!)).json();
-    assert.equal(me.user.role, "admin");
+    assert.equal(me.user.role, "superadmin");
     assert.equal(me.user.passHash, undefined); // never leaked
     assert.equal((await a.raw("/api/logout", { method: "POST" }, t!)).status, 200);
     assert.equal((await a.raw("/api/me", {}, t!)).status, 401); // session is dead

@@ -69,11 +69,23 @@ export class NovatelClient {
         if (!isRetriable(res.status)) throw err;
         last = err;
       } catch (e) {
-        if (e instanceof NovatelApiError && !isRetriable(e.status)) throw e;
+        if (e instanceof NovatelApiError && !isRetriable(e.status)) {
+          console.error("[matama-api] request rejected", JSON.stringify({
+            method, endpoint: path, status: e.status, attempt: attempt + 1,
+          }));
+          throw e;
+        }
         last = e;
       }
       if (attempt < this.maxRetries) await new Promise((r) => setTimeout(r, 200 * 2 ** attempt));
     }
+    console.error("[matama-api] request failed after retries", JSON.stringify({
+      method,
+      endpoint: path,
+      status: last instanceof NovatelApiError ? last.status : null,
+      errorName: last instanceof Error ? last.name : "UnknownError",
+      attempts: this.maxRetries + 1,
+    }));
     throw last;
   }
 

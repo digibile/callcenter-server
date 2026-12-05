@@ -182,7 +182,7 @@ export function createApp(cfg: AppConfig): { server: Server; store: AppStore; pu
         }
         if (!/^[A-Za-z0-9._-]{3,40}$/.test(b.username ?? "") || String(b.password ?? "").length < 10 || String(b.password).length > 128) return json(res, 400, { error: "invalid admin (username 3-40 chars; password 10-128 chars)" });
         if (store.userCount() > 0) return json(res, 409, { error: "already_set_up" });
-        const u = store.userCreate({ username: b.username!, displayName: String(b.displayName || b.username).trim().slice(0, 80), role: "admin", extension: null, passHash: hashPassword(b.password!) });
+        const u = store.userCreate({ username: b.username!, displayName: String(b.displayName || b.username).trim().slice(0, 80), role: "superadmin", extension: null, passHash: hashPassword(b.password!) });
         if (!getWebhookKey()) store.settingSet("webhookKey", randomBytes(24).toString("hex"));
         setupToken = null;
         log(u, "setup.complete");
@@ -583,10 +583,32 @@ export function createApp(cfg: AppConfig): { server: Server; store: AppStore; pu
       if (path === "/api/connection/test" && req.method === "POST") {
         if (!must("settings.manage")) return;
         const nv0 = novatel();
-        if (!nv0) return json(res, 503, { error: "not_connected" });
+        if (!nv0) {
+          console.warn("[matama-connection-test] skipped: connection is not configured");
+          return json(res, 503, { error: "not_connected" });
+        }
         const n = new Date();
-        try { await nv0.missedCalls({ from_date: `${stamp(n).slice(0, 10)} 00:00:00`, to_date: stamp(n), limit: 1 }, 0); return json(res, 200, { ok: true }); }
-        catch (e) { return json(res, 200, { ok: false, status: e instanceof NovatelApiError ? e.status : null, error: e instanceof NovatelApiError ? "novatel_error" : "network" }); }
+        try {
+          await nv0.missedCalls({ from_date: `${stamp(n).slice(0, 10)} 00:00:00`, to_date: stamp(n), limit: 1 }, 0);
+          console.info("[matama-connection-test] success");
+          return json(res, 200, { ok: true });
+        } catch (e) {
+          const httpError = e instanceof NovatelApiError;
+          const detail = {
+            kind: httpError ? "http" : "network",
+            status: httpError ? e.status : null,
+            endpoint: httpError ? e.endpoint : "/api/v1/cdr/canceled/noanswer/cumulative/0",
+            errorName: e instanceof Error ? e.name : "UnknownError",
+            errorMessage: httpError ? "Matama returned an HTTP error" : "Network request failed",
+          };
+          console.error("[matama-connection-test] failed", JSON.stringify(detail));
+          return json(res, 200, {
+            ok: false,
+            status: detail.status,
+            error: httpError ? "matama_http_error" : "network",
+            diagnostic: { kind: detail.kind, status: detail.status, endpoint: detail.endpoint, errorName: detail.errorName, errorMessage: detail.errorMessage },
+          });
+        }
       }
 
       // ---- reports ----

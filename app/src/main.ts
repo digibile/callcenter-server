@@ -34,7 +34,7 @@ try {
   console.error((e as Error).message);
   process.exit(1);
 }
-const { server, purge, setupToken, store } = app;
+const { server, purge, setupToken } = app;
 
 // Existing installations can set SUPERADMIN_PASSWORD in the process environment to
 // create or rotate the dedicated superadmin credential. The secret is never written to disk or logged.

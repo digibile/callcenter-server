@@ -41,10 +41,19 @@ test("retries 5xx then succeeds; no retry on 401", async () => {
   await assert.rejects(mkClient(b.f).voicemailBoxes(), (e: unknown) => e instanceof NovatelApiError && e.status === 401);
   assert.equal(b.calls.length, 1);
 });
-test("gives up after maxRetries", async () => {
-  const { calls, f } = fake([json({}, 500), json({}, 500), json({}, 500)]);
-  await assert.rejects(mkClient(f).operatorStats({ from_date: "a", to_date: "b" }));
+test("gives up after maxRetries without logging upstream response bodies", async () => {
+  const marker = "UPSTREAM_SECRET_RESPONSE";
+  const { calls, f } = fake([new Response(marker, { status: 500 }), new Response(marker, { status: 500 }), new Response(marker, { status: 500 })]);
+  const original = console.error;
+  const logged: string[] = [];
+  console.error = (...args: unknown[]) => logged.push(args.map(String).join(" "));
+  try {
+    await assert.rejects(mkClient(f).operatorStats({ from_date: "a", to_date: "b" }));
+  } finally {
+    console.error = original;
+  }
   assert.equal(calls.length, 3);
+  assert.equal(logged.some((line) => line.includes(marker)), false);
 });
 test("recording path is encoded; epoch exponent parsed", async () => {
   const { calls, f } = fake([new Response("mp3", { headers: { "content-type": "audio/mpeg" } })]);
