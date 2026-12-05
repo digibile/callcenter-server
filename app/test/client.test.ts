@@ -22,6 +22,21 @@ test("cdrLogs hits documented path with raw token", async () => {
   assert.equal(calls[0].url, "https://matama-net.ir/cdr/api/v2/cdr/cdrLogs/t1/0");
   assert.equal((calls[0].init.headers as Record<string, string>).Authorization, "TKN");
 });
+test("upstream HTTP errors expose safe origin and request metadata without response body", async () => {
+  const marker = "PRIVATE_CALLER_DATA";
+  const { f } = fake([new Response(marker, { status: 404, headers: { "content-type": "application/json", "x-request-id": "req-123" } })]);
+  await assert.rejects(mkClient(f).missedCalls({ from_date: "a", to_date: "b" }), (e: unknown) => {
+    assert.ok(e instanceof NovatelApiError);
+    assert.equal(e.status, 404);
+    assert.equal(e.origin, "https://matama-net.ir");
+    assert.equal(e.endpoint, "/api/v1/cdr/canceled/noanswer/cumulative/0");
+    assert.equal(e.contentType, "application/json");
+    assert.equal(e.requestId, "req-123");
+    assert.equal(e.message.includes(marker), false);
+    return true;
+  });
+});
+
 test("missed calls path has no /cdr prefix before api", async () => {
   const { calls, f } = fake([json({ TotalCount: [], Data: [] })]);
   await mkClient(f).missedCalls({ from_date: "a", to_date: "b" }, 20);
