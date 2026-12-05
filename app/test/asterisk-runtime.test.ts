@@ -66,3 +66,29 @@ test("runtime only accepts the configured Novatel endpoint and releases call res
   assert.ok(calls.some((entry) => entry.startsWith("destroy:cc-")));
   await runtime.stop();
 });
+
+test("runtime cleans up an incoming channel that hangs up during Asterisk resource setup", async () => {
+  const { ari, calls } = fakeAri();
+  let releaseBridge: (() => void) | undefined;
+  let externalCreated = false;
+  const gate = new Promise<void>((resolve) => { releaseBridge = resolve; });
+  ari.createMixingBridge = async (id: string) => { calls.push("bridge-start:" + id); await gate; calls.push("bridge-ready:" + id); };
+  ari.createWebSocketExternalMedia = async () => { externalCreated = true; return { id: "external-1" }; };
+  const runtime = new AsteriskAiRuntime({
+    ari: ari as unknown as AsteriskAriClient,
+    config: { enabled: true, inboundRouteConfirmed: true, applicationName: "callcenter-ai", inboundEndpointName: "novatel-endpoint", humanHandoff: { context: "from-human", extension: "100" } },
+    createConversation: () => ({ greeting: async () => new Uint8Array([0xff]), processUtterance: async () => ({ type: "hangup" }), close: async () => undefined }),
+  });
+  assert.equal(await runtime.start(), true);
+  ari.handler?.(callEvent("StasisStart"));
+  await new Promise((resolve) => setImmediate(resolve));
+  ari.handler?.(callEvent("StasisEnd"));
+  await new Promise((resolve) => setImmediate(resolve));
+  releaseBridge?.();
+  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(externalCreated, false);
+  assert.equal(runtime.activeCalls, 0);
+  assert.ok(calls.some((entry) => entry.startsWith("destroy:cc-")));
+  await runtime.stop();
+});
