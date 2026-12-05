@@ -40,9 +40,9 @@ const fetchImpl = async (url, init) => {
           const value = body[key];
           if (typeof value === "string" || typeof value === "number") {
             const safe = String(value)
-              .replace(/[\w.+-]+@[\w.-]+/g, "[redacted]")
-              .replace(/\b\d{5,}\b/g, "[redacted]")
-              .replace(/[A-Za-z0-9_-]{32,}/g, "[redacted]")
+              .replace(/[\w.+-]+@[\w.-]+/g, "REDACTED")
+              .replace(/\b\d{5,}\b/g, "REDACTED")
+              .replace(/[A-Za-z0-9_-]{32,}/g, "REDACTED")
               .slice(0, 160);
             if (/^[\p{L}\p{N}\s_.,:;(){}'"\/-]+$/u.test(safe)) hints[key] = safe;
           } else if (Array.isArray(value)) hints[key] = `array(${value.length})`;
