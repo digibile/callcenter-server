@@ -23,15 +23,15 @@ code{background:var(--bg);padding:2px 8px;border-radius:6px;direction:ltr;unicod
 <body>
 <main>
 <section id="form"><h1>راه‌اندازی اولیه مرکز تماس</h1>
-<p class="muted">این صفحه فقط یک بار، قبل از ساخت اولین مدیر، نمایش داده می‌شود.</p>
+<p class="muted">این صفحه فقط یک بار، قبل از ساخت اولین سوپرادمین، نمایش داده می‌شود.</p>
 <div class="note"><b>کد راه‌اندازی را از سرور بردارید.</b> این کد فقط در فایل <code>SETUP_TOKEN.txt</code> کنار پایگاه داده (پوشه <code>data</code>) و در لاگ برنامه هست؛ از طریق مرورگر یا اینترنت دیده نمی‌شود. در cPanel: «مدیریت فایل» (File Manager) ← پوشه برنامه ← <code>data/SETUP_TOKEN.txt</code>.</div>
 <label for="t">کد راه‌اندازی</label><input id="t" autocomplete="off" spellcheck="false">
-<label for="u">نام کاربری مدیر (۳ تا ۴۰ نویسه انگلیسی)</label><input id="u" value="admin" autocomplete="username">
+<label for="u">نام کاربری سوپرادمین (۳ تا ۴۰ نویسه انگلیسی)</label><input id="u" value="superadmin" autocomplete="username">
 <label for="n">نام نمایشی</label><input id="n" style="direction:rtl;text-align:start" placeholder="مثلاً مدیرکل">
 <label for="p">رمز عبور (حداقل ۱۰ نویسه)</label><input id="p" type="password" autocomplete="new-password">
 <label for="p2">تکرار رمز</label><input id="p2" type="password" autocomplete="new-password">
-<button id="go">ساخت مدیر و پایان راه‌اندازی</button><p id="err" class="muted" role="alert"></p></section>
-<section id="done" hidden><h1>راه‌اندازی تمام شد</h1><div class="ok">مدیر ساخته شد. این اطلاعات را <b>همین حالا</b> ذخیره کنید:</div>
+<button id="go">ساخت سوپرادمین و پایان راه‌اندازی</button><p id="err" class="muted" role="alert"></p></section>
+<section id="done" hidden><h1>راه‌اندازی تمام شد</h1><div class="ok">سوپرادمین ساخته شد. این اطلاعات را <b>همین حالا</b> ذخیره کنید:</div>
 <p>آدرس Webhook تماس برای نواتل:<br><code id="wurl"></code></p><p>کلید Webhook (هدر <code>ApiKey</code>):<br><code id="wkey"></code></p>
 <p class="muted">بعداً هم در داشبورد ← تنظیمات ← «اتصال به نواتل» (فقط مدیر) دیده و عوض می‌شود. توکن API نواتل را هم همان‌جا وارد می‌کنید.</p>
 <a href="/"><button type="button">ورود به داشبورد</button></a></section>
