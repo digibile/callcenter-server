@@ -7,8 +7,7 @@ export type AsteriskMediaEvent = {
 };
 export interface AsteriskSocketLike {
   readyState: number;
-  on(event: "open" | "close" | "error", listener: (...args: unknown[]) => void): this;
-  on(event: "message", listener: (data: unknown, isBinary: boolean) => void): this;
+  on(event: string, listener: (...args: any[]) => void): this;
   send(data: string | Uint8Array, callback?: (error?: Error) => void): void;
   close(): void;
 }
