@@ -57,8 +57,16 @@ jobs:
           SERVER_USER: ${{ secrets.SERVER_USER }}
         run: |
           set -euo pipefail
-          rsync -az --delete -e "ssh -i ~/.ssh/winox_deploy -o IdentitiesOnly=yes" \
-            app/ "${SERVER_USER}@${SERVER_HOST}:/tmp/callcenter-deploy/"
+          for attempt in 1 2 3 4 5; do
+            if rsync -az --delete -e "ssh -i ~/.ssh/winox_deploy -o IdentitiesOnly=yes -o ConnectTimeout=12 -o ServerAliveInterval=10 -o ServerAliveCountMax=2" \
+              app/ "${SERVER_USER}@${SERVER_HOST}:/tmp/callcenter-deploy/"; then
+              exit 0
+            fi
+            echo "Server upload failed (attempt $attempt/5); retrying in 15 seconds..."
+            sleep 15
+          done
+          echo "::error::Server upload failed after 5 attempts"
+          exit 1
 
       - name: Install or update service
         env:
