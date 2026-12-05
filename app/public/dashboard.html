@@ -335,7 +335,16 @@ $("#whU").textContent=location.origin+w.path;$("#whK").textContent=w.key||"(از
 $("#cnSave").onclick=async()=>{const body={baseUrl:$("#cnU").value.trim(),tenant:$("#cnT").value.trim(),adminPhone:$("#cnP").value.trim()};if($("#cnK").value.trim())body.token=$("#cnK").value.trim();
 const r=await api("/api/connection",{method:"PUT",body:JSON.stringify(body)});const j=await r.json();$("#cnMsg").textContent=r.ok?"ذخیره شد.":"ثبت نشد: "+j.error;if(r.ok)loadConn()};
 $("#cnTest").onclick=async()=>{const m=$("#cnMsg");m.textContent="…";const r=await api("/api/connection/test",{method:"POST"});const j=await r.json();
-m.textContent=r.status===503?"ابتدا نشانی، tenant و توکن متاما را ذخیره کنید.":j.ok?"اتصال به متاما برقرار است.":j.error==="network"?"ارتباط شبکه با متاما ناموفق بود: "+(j.diagnostic?.errorName||"خطای شبکه")+" / "+(j.diagnostic?.errorMessage||"جزئیات در لاگ سرور ثبت شد"):"متاما پاسخ HTTP "+j.status+" داد؛ مسیر: "+(j.diagnostic?.endpoint||"نامشخص")+"؛ نوع خطا: "+(j.diagnostic?.errorName||"نامشخص")};
+if(r.status===503){m.textContent="ابتدا نشانی، tenant و توکن متاما را ذخیره کنید."}
+else if(j.ok){m.textContent="اتصال به متاما برقرار است."}
+else {const d=j.diagnostic||{};const parts=[];
+if(d.origin)parts.push("مقصد: "+d.origin);
+if(d.endpoint)parts.push("مسیر: "+d.endpoint);
+if(d.status)parts.push("HTTP: "+d.status);
+if(d.contentType)parts.push("نوع پاسخ: "+d.contentType);
+if(d.requestId)parts.push("شناسه پیگیری متاما: "+d.requestId);
+if(d.tenantConfigured!==undefined)parts.push("tenant: "+(d.tenantConfigured?"تنظیم شده":"تنظیم نشده"));
+m.textContent=(j.error==="network"?"خطای شبکه":"خطای پاسخ متاما")+(parts.length?"؛ "+parts.join("؛ "):"")+"؛ جزئیات امن در گزارش فعالیت‌ها ثبت شد."}};
 $("#whCopy").onclick=async()=>{try{await navigator.clipboard.writeText($("#whK").textContent);$("#cnMsg").textContent="کلید کپی شد."}catch(e){$("#cnMsg").textContent="کپی نشد؛ دستی انتخاب و کپی کنید."}};
 $("#whRot").onclick=async()=>{if(!confirm("کلید قبلی فوراً از کار می‌افتد و باید در پنل متاما به‌روزرسانی شود. ادامه می‌دهید؟"))return;const r=await api("/api/connection/webhook-key",{method:"POST"});$("#cnMsg").textContent=r.ok?"کلید جدید ساخته شد؛ آن را در پنل متاما ثبت کنید.":"ناموفق";loadConn()};
 setInterval(()=>{if(TOKEN&&!document.hidden&&!$("#app").hidden)refresh().catch(()=>{})},15000); // fallback if a proxy buffers the live stream
