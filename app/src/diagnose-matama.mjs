@@ -1,0 +1,84 @@
+import { DatabaseSync } from "node:sqlite";
+import { NovatelClient, NovatelApiError } from "./client.ts";
+
+const dbFile = process.env.DATABASE_FILE || "/opt/callcenter/data/callcenter.db";
+const db = new DatabaseSync(dbFile);
+const row = db.prepare("SELECT doc FROM settings WHERE key = ?").get("novatel");
+const saved = row?.doc ? JSON.parse(row.doc) : null;
+const baseUrl = process.env.NOVATEL_API_BASE_URL || saved?.baseUrl || "https://matama-net.ir";
+const token = process.env.NOVATEL_API_TOKEN || saved?.token || "";
+const tenant = process.env.NOVATEL_TENANT || saved?.tenant || "";
+if (!token) {
+  console.error(JSON.stringify({ ok: false, error: "matama_not_configured", dbFile }));
+  db.close();
+  process.exit(2);
+}
+
+const parts = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Tehran", year: "numeric", month: "2-digit", day: "2-digit",
+  hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+}).formatToParts(new Date());
+const p = Object.fromEntries(parts.map(x => [x.type, x.value]));
+const today = `${p.year}-${p.month}-${p.day}`;
+const filter = { from_date: `${today} 00:00:00`, to_date: `${today} ${p.hour}:${p.minute}:${p.second}`, limit: 1 };
+let responseMeta = {};
+const fetchImpl = async (url, init) => {
+  const res = await fetch(url, init);
+  responseMeta = {
+    status: res.status,
+    contentType: res.headers.get("content-type"),
+    requestId: res.headers.get("x-request-id") || res.headers.get("request-id"),
+    server: res.headers.get("server"),
+  };
+  return res;
+};
+const client = new NovatelClient({ baseUrl, token, tenant, timeoutMs: 12000, maxRetries: 0, fetchImpl });
+const origin = new URL(baseUrl).origin;
+const probes = [
+  { name: "missedCalls", endpoint: "/api/v1/cdr/canceled/noanswer/cumulative/0", run: () => client.missedCalls(filter, 0) },
+  { name: "cdrLogs", endpoint: `/cdr/api/v2/cdr/cdrLogs/${encodeURIComponent(tenant)}/0`, run: () => client.cdrLogs(filter, 0) },
+  { name: "cdrFullLogs", endpoint: `/cdr/api/v2/cdr/cdrFullLogs/${encodeURIComponent(tenant)}/0`, run: () => client.cdrFullLogs(filter, 0) },
+  { name: "operatorStats", endpoint: "/cdr/api/v1/cdr/operator/stats", run: () => client.operatorStats({ from_date: filter.from_date, to_date: filter.to_date }) },
+];
+const shape = value => {
+  if (Array.isArray(value)) return { kind: "array", count: value.length, firstItemKeys: value[0] && typeof value[0] === "object" ? Object.keys(value[0]).slice(0, 30) : [] };
+  if (value && typeof value === "object") {
+    const out = { kind: "object", keys: Object.keys(value).slice(0, 40) };
+    for (const key of ["Data", "data", "rows", "items", "TotalCount"]) {
+      if (Array.isArray(value[key])) out[key + "Count"] = value[key].length;
+    }
+    return out;
+  }
+  return { kind: typeof value };
+};
+const insertAudit = db.prepare("INSERT INTO audit (at, action, detail) VALUES (?, ?, ?)");
+const results = [];
+for (const probe of probes) {
+  responseMeta = {};
+  let result;
+  try {
+    const value = await probe.run();
+    result = { name: probe.name, ok: true, endpoint: probe.endpoint, origin, ...responseMeta, shape: shape(value) };
+  } catch (error) {
+    const http = error instanceof NovatelApiError;
+    result = {
+      name: probe.name, ok: false, endpoint: probe.endpoint, origin,
+      status: http ? error.status : responseMeta.status || null,
+      contentType: http ? error.contentType : responseMeta.contentType || null,
+      requestId: http ? error.requestId : responseMeta.requestId || null,
+      server: responseMeta.server || null,
+      errorName: error instanceof Error ? error.name : "UnknownError",
+    };
+  }
+  insertAudit.run(new Date().toISOString(), "matama.diagnostic.probe", JSON.stringify({
+    by: "system:live-diagnostic", name: result.name, ok: result.ok,
+    endpoint: result.endpoint, origin: result.origin, status: result.status || 200,
+    contentType: result.contentType || null, requestId: result.requestId || null,
+    server: result.server || null, errorName: result.errorName || null,
+    shape: result.shape || null,
+  }));
+  results.push(result);
+  console.log(JSON.stringify(result));
+}
+db.close();
+console.log(JSON.stringify({ summary: "completed", probes: results.length, passed: results.filter(x => x.ok).length, failed: results.filter(x => !x.ok).length, dateRange: filter }));
