@@ -30,6 +30,29 @@ const fetchImpl = async (url, init) => {
     requestId: res.headers.get("x-request-id") || res.headers.get("request-id"),
     server: res.headers.get("server"),
   };
+  // Extract only short, sanitized validation hints from JSON errors; never log raw provider bodies.
+  if (!res.ok && (responseMeta.contentType || "").includes("json")) {
+    try {
+      const body = await res.clone().json();
+      if (body && typeof body === "object" && !Array.isArray(body)) {
+        const hints = {};
+        for (const key of ["code", "error", "message", "detail", "status", "title"]) {
+          const value = body[key];
+          if (typeof value === "string" || typeof value === "number") {
+            const safe = String(value)
+              .replace(/[\\w.+-]+@[\\w.-]+/g, "[redacted]")
+              .replace(/\\b\\d{5,}\\b/g, "[redacted]")
+              .replace(/[A-Za-z0-9_-]{32,}/g, "[redacted]")
+              .slice(0, 160);
+            if (/^[\\p{L}\\p{N}\\s_.,:;()[\\]{}'"\\/-]+$/u.test(safe)) hints[key] = safe;
+          } else if (Array.isArray(value)) hints[key] = `array(${value.length})`;
+          else if (value && typeof value === "object") hints[key] = "object";
+        }
+        if (Object.keys(hints).length) responseMeta.errorHints = hints;
+        responseMeta.bodyKeys = Object.keys(body).slice(0, 30);
+      }
+    } catch { /* non-JSON or unreadable error body */ }
+  }
   return res;
 };
 const client = new NovatelClient({ baseUrl, token, tenant, timeoutMs: 12000, maxRetries: 0, fetchImpl });
@@ -67,6 +90,8 @@ for (const probe of probes) {
       contentType: http ? error.contentType : responseMeta.contentType || null,
       requestId: http ? error.requestId : responseMeta.requestId || null,
       server: responseMeta.server || null,
+      errorHints: responseMeta.errorHints || null,
+      bodyKeys: responseMeta.bodyKeys || null,
       errorName: error instanceof Error ? error.name : "UnknownError",
     };
   }
@@ -74,7 +99,8 @@ for (const probe of probes) {
     by: "system:live-diagnostic", name: result.name, ok: result.ok,
     endpoint: result.endpoint, origin: result.origin, status: result.status || 200,
     contentType: result.contentType || null, requestId: result.requestId || null,
-    server: result.server || null, errorName: result.errorName || null,
+    server: result.server || null, errorHints: result.errorHints || null,
+    bodyKeys: result.bodyKeys || null, errorName: result.errorName || null,
     shape: result.shape || null,
   }));
   results.push(result);
