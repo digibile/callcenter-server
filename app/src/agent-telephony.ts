@@ -14,14 +14,23 @@ function joinAudio(parts: Uint8Array[]): Uint8Array {
 
 /** Adapts the approved-answer conversation engine to the live telephony lifecycle. */
 export class AgentTelephonyConversation implements TelephonyConversation {
-  constructor(private readonly options: {
+  private readonly options: {
     session: ConversationSession;
     stt: SttAdapter;
     nlu: NluAdapter;
     tts: TtsAdapter;
     voiceId: string;
     language: string;
-  }) {}
+  };
+
+  constructor(options: {
+    session: ConversationSession;
+    stt: SttAdapter;
+    nlu: NluAdapter;
+    tts: TtsAdapter;
+    voiceId: string;
+    language: string;
+  }) { this.options = options; }
 
   async greeting(_call: InboundTelephonyCall): Promise<Uint8Array> {
     const actions = this.options.session.start();
