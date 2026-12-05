@@ -87,6 +87,9 @@ jobs:
           node --check app.cjs
           echo "Runtime entry point syntax check passed."
 
+      - name: Validate installer shell syntax
+        run: bash -n app/install.sh
+
       - name: Validate Novatel SIP config renderer
         shell: bash
         run: |
