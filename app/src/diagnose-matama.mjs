@@ -55,7 +55,12 @@ const fetchImpl = async (url, init) => {
   }
   return res;
 };
-const client = new NovatelClient({ baseUrl, token, tenant, timeoutMs: 12000, maxRetries: 0, fetchImpl });
+const rawFetch = async (url, init = {}) => {
+  const headers = new Headers(init.headers);
+  headers.set("Authorization", token);
+  return fetchImpl(url, { ...init, headers });
+};
+const client = new NovatelClient({ baseUrl, token, tenant, timeoutMs: 12000, maxRetries: 0, fetchImpl: rawFetch });
 const bearerFetch = async (url, init = {}) => {
   const headers = new Headers(init.headers);
   headers.set("Authorization", `Bearer ${token}`);
@@ -114,5 +119,27 @@ for (const probe of probes) {
   results.push(result);
   console.log(JSON.stringify(result));
 }
+let jwtInfo = { format: "not-three-part-jwt", hasExp: false, expired: null, expAt: null, hasIat: false, hasNbf: false };
+const tokenParts = token.split(".");
+if (tokenParts.length === 3) {
+  try {
+    const claims = JSON.parse(Buffer.from(tokenParts[1], "base64url").toString("utf8"));
+    const nowSec = Math.floor(Date.now() / 1000);
+    const exp = Number.isFinite(Number(claims.exp)) ? Number(claims.exp) : null;
+    jwtInfo = {
+      format: "three-part-jwt",
+      hasExp: exp !== null,
+      expired: exp === null ? null : exp <= nowSec,
+      expAt: exp === null ? null : new Date(exp * 1000).toISOString(),
+      hasIat: Number.isFinite(Number(claims.iat)),
+      hasNbf: Number.isFinite(Number(claims.nbf)),
+      notBeforeActive: Number.isFinite(Number(claims.nbf)) ? Number(claims.nbf) <= nowSec : null,
+    };
+  } catch {
+    jwtInfo = { format: "three-part-but-invalid-payload", hasExp: false, expired: null, expAt: null, hasIat: false, hasNbf: false };
+  }
+}
+insertAudit.run(new Date().toISOString(), "matama.diagnostic.token", JSON.stringify({ by: "system:live-diagnostic", ...jwtInfo }));
+console.log(JSON.stringify({ tokenDiagnostics: jwtInfo }));
 db.close();
 console.log(JSON.stringify({ summary: "completed", probes: results.length, passed: results.filter(x => x.ok).length, failed: results.filter(x => !x.ok).length, dateRange: filter }));
