@@ -44,11 +44,14 @@ jobs:
           ssh -i ~/.ssh/winox_deploy -o IdentitiesOnly=yes "${SERVER_USER}@${SERVER_HOST}" 'bash -s' <<'REMOTE'
           set -euo pipefail
           SCRIPT=/opt/callcenter/src/diagnose-matama.mjs
+          EXPECTED_BLOB_SHA=9f7e71562dd331b5feb335bd617f25942c784718
           for i in $(seq 1 90); do
-            if [ -s "$SCRIPT" ] && systemctl is-active --quiet callcenter; then break; fi
+            ACTUAL_BLOB_SHA=$(git hash-object "$SCRIPT" 2>/dev/null || true)
+            if [ "$ACTUAL_BLOB_SHA" = "$EXPECTED_BLOB_SHA" ] && systemctl is-active --quiet callcenter; then break; fi
             sleep 2
           done
-          test -s "$SCRIPT" || { echo "Diagnostic script was not installed by deployment"; exit 1; }
+          ACTUAL_BLOB_SHA=$(git hash-object "$SCRIPT" 2>/dev/null || true)
+          test "$ACTUAL_BLOB_SHA" = "$EXPECTED_BLOB_SHA" || { echo "Expected diagnostic build is not installed yet"; exit 1; }
           systemctl is-active --quiet callcenter
           node --env-file=/opt/callcenter/.env "$SCRIPT"
           REMOTE
