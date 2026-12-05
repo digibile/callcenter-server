@@ -73,7 +73,18 @@ export class AsteriskAiRuntime {
     if (!supportsAsteriskWebSocketMedia(version)) {
       throw new Error("Asterisk chan_websocket media requires 20.16+, 21.11+, 22.6+ or 23+; detected version is unsupported");
     }
-    const socket = await this.ari.openEvents((event) => this.handleEvent(event));
+    this.started = true;
+    let socket: AsteriskSocketLike;
+    try {
+      socket = await this.ari.openEvents((event) => this.handleEvent(event));
+    } catch (error) {
+      this.started = false;
+      throw error;
+    }
+    if (!this.started) {
+      try { socket.close(); } catch { /* best effort */ }
+      return false;
+    }
     this.eventSocket = socket;
     socket.on("close", () => {
       this.started = false;
@@ -84,7 +95,6 @@ export class AsteriskAiRuntime {
       this.onError("Asterisk ARI event connection failed");
       void this.fallbackAll();
     });
-    this.started = true;
     return true;
   }
 
