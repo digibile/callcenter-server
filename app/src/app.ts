@@ -583,10 +583,32 @@ export function createApp(cfg: AppConfig): { server: Server; store: AppStore; pu
       if (path === "/api/connection/test" && req.method === "POST") {
         if (!must("settings.manage")) return;
         const nv0 = novatel();
-        if (!nv0) return json(res, 503, { error: "not_connected" });
+        if (!nv0) {
+          console.warn("[matama-connection-test] skipped: connection is not configured");
+          return json(res, 503, { error: "not_connected" });
+        }
         const n = new Date();
-        try { await nv0.missedCalls({ from_date: `${stamp(n).slice(0, 10)} 00:00:00`, to_date: stamp(n), limit: 1 }, 0); return json(res, 200, { ok: true }); }
-        catch (e) { return json(res, 200, { ok: false, status: e instanceof NovatelApiError ? e.status : null, error: e instanceof NovatelApiError ? "novatel_error" : "network" }); }
+        try {
+          await nv0.missedCalls({ from_date: `${stamp(n).slice(0, 10)} 00:00:00`, to_date: stamp(n), limit: 1 }, 0);
+          console.info("[matama-connection-test] success");
+          return json(res, 200, { ok: true });
+        } catch (e) {
+          const httpError = e instanceof NovatelApiError;
+          const detail = {
+            kind: httpError ? "http" : "network",
+            status: httpError ? e.status : null,
+            endpoint: httpError ? e.endpoint : "/api/v1/cdr/canceled/noanswer/cumulative/0",
+            errorName: e instanceof Error ? e.name : "UnknownError",
+            errorMessage: e instanceof Error ? e.message.slice(0, 240) : "Unknown failure",
+          };
+          console.error("[matama-connection-test] failed", JSON.stringify(detail));
+          return json(res, 200, {
+            ok: false,
+            status: detail.status,
+            error: httpError ? "matama_http_error" : "network",
+            diagnostic: { kind: detail.kind, status: detail.status, endpoint: detail.endpoint, errorName: detail.errorName, errorMessage: detail.errorMessage },
+          });
+        }
       }
 
       // ---- reports ----
