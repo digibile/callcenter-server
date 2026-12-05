@@ -74,9 +74,7 @@ section "LISTENING_PORTS"
 if command -v ss >/dev/null 2>&1; then
   ss -H -lntup 2>/dev/null | awk '
     /:5060([[:space:]]|$)/ || /:5062([[:space:]]|$)/ || /:8088([[:space:]]|$)/ ||
-    /:8089([[:space:]]|$)/ || /:8080([[:space:]]|$)/ {
-      gsub(/users:\(\("[^"]+"/, "users:((" , $0); print
-    }
+    /:8089([[:space:]]|$)/ || /:8080([[:space:]]|$)/ { print $1, $5 }
   ' || true
 else
   echo "ss=unavailable"
