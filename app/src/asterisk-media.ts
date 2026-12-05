@@ -122,6 +122,8 @@ export class AsteriskMediaSocket {
   private closed = false;
   private frameSize = 160;
   private canSend = true;
+  private manualInputPaused = false;
+  private playbackPaused = false;
   private pendingCompletions = new Map<string, { resolve: () => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }>();
   private readyResolve!: () => void;
   private readyReject!: (error: Error) => void;
@@ -146,6 +148,10 @@ export class AsteriskMediaSocket {
     this.ready.then(() => clearTimeout(timer), () => clearTimeout(timer));
   }
   async waitUntilReady(): Promise<void> { await this.ready; }
+  pauseInput(paused: boolean): void {
+    this.manualInputPaused = paused;
+    this.vad.setPaused(this.closed || this.manualInputPaused || this.playbackPaused);
+  }
   async sendAudio(audio: Uint8Array): Promise<void> {
     if (!audio.length || audio.length > (this.options.maxOutputMs ?? 15000) * 8) throw new Error("AI response audio is empty or exceeds 15-second media limit");
     const operation = this.sendQueue.then(async () => {
@@ -156,6 +162,7 @@ export class AsteriskMediaSocket {
         if (this.closed || Date.now() >= waitUntil) throw new Error("Asterisk media flow control did not resume");
         await new Promise<void>((resolve) => setTimeout(resolve, 20));
       }
+      this.playbackPaused = true;
       this.vad.setPaused(true);
       const id = randomUUID(), length = Math.ceil(audio.length / this.frameSize) * this.frameSize;
       const padded = new Uint8Array(length); padded.fill(0xff); padded.set(audio);
@@ -168,7 +175,10 @@ export class AsteriskMediaSocket {
         });
         this.socket.send("STOP_MEDIA_BUFFERING " + id);
         await completed;
-      } finally { this.vad.setPaused(false); }
+      } finally {
+        this.playbackPaused = false;
+        this.vad.setPaused(this.closed || this.manualInputPaused);
+      }
     });
     this.sendQueue = operation.catch(() => undefined);
     await operation;
