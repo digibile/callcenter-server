@@ -1,0 +1,54 @@
+name: Live Matama API diagnostics
+on:
+  push:
+    branches: [main]
+    paths:
+      - "app/src/diagnose-matama.mjs"
+      - ".github/workflows/diagnose-matama.yml"
+permissions:
+  contents: read
+concurrency:
+  group: callcenter-matama-diagnostics
+  cancel-in-progress: false
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Check deployment secrets
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+          SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$SERVER_HOST"
+          test -n "$SERVER_USER"
+          test -n "$SERVER_SSH_KEY"
+      - name: Configure SSH
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          install -m 700 -d ~/.ssh
+          printf '%s\\n' "$SERVER_SSH_KEY" > ~/.ssh/winox_deploy
+          chmod 600 ~/.ssh/winox_deploy
+          ssh-keyscan -H "$SERVER_HOST" >> ~/.ssh/known_hosts
+      - name: Wait for deployment and run read-only API probes
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+        run: |
+          set -euo pipefail
+          ssh -i ~/.ssh/winox_deploy -o IdentitiesOnly=yes "${SERVER_USER}@${SERVER_HOST}" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          SCRIPT=/opt/callcenter/src/diagnose-matama.mjs
+          for i in $(seq 1 90); do
+            if [ -s "$SCRIPT" ] && systemctl is-active --quiet callcenter; then break; fi
+            sleep 2
+          done
+          test -s "$SCRIPT" || { echo "Diagnostic script was not installed by deployment"; exit 1; }
+          systemctl is-active --quiet callcenter
+          node --env-file=/opt/callcenter/.env "$SCRIPT"
+          REMOTE
