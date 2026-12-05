@@ -95,7 +95,7 @@ jobs:
         run: |
           set -euo pipefail
           bash -n app/deploy/sip/install-asterisk-22.sh
-          grep -Fq 'VERSION="22.12.0"' app/deploy/sip/install-asterisk-22.sh
+          grep -Fq 'ASTERISK_VERSION="22.12.0"' app/deploy/sip/install-asterisk-22.sh
           grep -Fq '127.0.0.1' app/deploy/sip/install-asterisk-22.sh
           grep -Fq 'ASTERISK_AI_ENABLED' app/deploy/sip/install-asterisk-22.sh
           grep -Fq 'noload => chan_pjsip.so' app/deploy/sip/install-asterisk-22.sh
