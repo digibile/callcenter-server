@@ -6,9 +6,7 @@ import type { AsteriskSocketLike } from "../src/asterisk-media.ts";
 class FakeSocket implements AsteriskSocketLike {
   readyState = 1;
   listeners = new Map<string, ((...args: unknown[]) => void)[]>();
-  on(event: "open" | "close" | "error", listener: (...args: unknown[]) => void): this;
-  on(event: "message", listener: (data: unknown, isBinary: boolean) => void): this;
-  on(event: "open" | "close" | "error" | "message", listener: (...args: unknown[]) => void): this {
+  on(event: string, listener: (...args: any[]) => void): this {
     const list = this.listeners.get(event) ?? []; list.push(listener); this.listeners.set(event, list); return this;
   }
   send(): void {}
