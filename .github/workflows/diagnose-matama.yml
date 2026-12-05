@@ -44,7 +44,7 @@ jobs:
           ssh -i ~/.ssh/winox_deploy -o IdentitiesOnly=yes "${SERVER_USER}@${SERVER_HOST}" 'bash -s' <<'REMOTE'
           set -euo pipefail
           SCRIPT=/opt/callcenter/src/diagnose-matama.mjs
-          EXPECTED_BLOB_SHA=9f7e71562dd331b5feb335bd617f25942c784718
+          EXPECTED_BLOB_SHA=2c7b880547ec995dc7337c6fa6f124ab887727d1
           for i in $(seq 1 90); do
             ACTUAL_BLOB_SHA=$(git hash-object "$SCRIPT" 2>/dev/null || true)
             if [ "$ACTUAL_BLOB_SHA" = "$EXPECTED_BLOB_SHA" ] && systemctl is-active --quiet callcenter; then break; fi
