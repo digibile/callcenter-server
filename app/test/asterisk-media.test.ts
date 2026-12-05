@@ -1,0 +1,57 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { AsteriskMediaSocket, type AsteriskSocketLike, UlawVoiceActivityDetector } from "../src/asterisk-media.ts";
+import { encodeUlawSample } from "../src/voice-codec.ts";
+class FakeSocket implements AsteriskSocketLike {
+  readyState = 1;
+  listeners = new Map<string, ((...args: unknown[]) => void)[]>();
+  sent: (string | Uint8Array)[] = [];
+  on(event: string, listener: (...args: unknown[]) => void): this {
+    const list = this.listeners.get(event) ?? []; list.push(listener); this.listeners.set(event, list); return this;
+  }
+  send(data: string | Uint8Array): void { this.sent.push(data); }
+  close(): void { this.readyState = 3; this.emit("close"); }
+  emit(event: string, ...args: unknown[]): void { for (const fn of this.listeners.get(event) ?? []) fn(...args); }
+  text(value: string): void { this.emit("message", value, false); }
+  binary(value: Uint8Array): void { this.emit("message", value, true); }
+}
+function toneFrame(): Uint8Array {
+  const out = new Uint8Array(160);
+  for (let i = 0; i < out.length; i++) out[i] = encodeUlawSample(Math.round(10000 * Math.sin(2 * Math.PI * 440 * i / 8000)));
+  return out;
+}
+const silence = new Uint8Array(160).fill(0xff);
+test("VAD emits one utterance after trailing silence", () => {
+  const utterances: Uint8Array[] = [];
+  const vad = new UlawVoiceActivityDetector((audio) => utterances.push(audio), { minSpeechMs: 100, trailingSilenceMs: 120, preRollMs: 40 });
+  for (let i = 0; i < 10; i++) vad.push(toneFrame());
+  for (let i = 0; i < 10; i++) vad.push(silence);
+  assert.equal(utterances.length, 1);
+  assert.ok(utterances[0].length >= 1600 && utterances[0].length <= 3200);
+});
+test("VAD drops noise shorter than the minimum duration", () => {
+  const utterances: Uint8Array[] = [];
+  const vad = new UlawVoiceActivityDetector((audio) => utterances.push(audio), { minSpeechMs: 200, trailingSilenceMs: 100 });
+  vad.push(toneFrame()); vad.push(toneFrame());
+  for (let i = 0; i < 8; i++) vad.push(silence);
+  assert.equal(utterances.length, 0);
+});
+test("media socket waits for MEDIA_START and buffers binary playback", async () => {
+  const socket = new FakeSocket(), utterances: Uint8Array[] = [];
+  const media = new AsteriskMediaSocket(socket, (audio) => utterances.push(audio));
+  socket.text("MEDIA_START connection_id:demo channel:WebSocket/demo channel_id:demo format:ulaw optimal_frame_size:160 ptime:20");
+  await media.waitUntilReady();
+  const send = media.sendAudio(new Uint8Array(161).fill(0x7f));
+  assert.equal(socket.sent[0], "START_MEDIA_BUFFERING");
+  assert.ok(socket.sent[1] instanceof Uint8Array);
+  assert.equal((socket.sent[1] as Uint8Array).length, 320);
+  const correlation = String(socket.sent[2]).split(/\s+/)[1];
+  socket.text("MEDIA_BUFFERING_COMPLETED " + correlation);
+  await send;
+  media.close();
+});
+test("media socket rejects an unsupported codec", async () => {
+  const socket = new FakeSocket(), media = new AsteriskMediaSocket(socket, () => undefined, { readyTimeoutMs: 1000 });
+  socket.text("MEDIA_START channel:WebSocket/demo format:opus optimal_frame_size:40");
+  await assert.rejects(() => media.waitUntilReady(), /format must be 8 kHz ulaw/);
+});
