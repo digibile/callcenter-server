@@ -77,6 +77,15 @@ jobs:
           ssh -i ~/.ssh/winox_deploy -o IdentitiesOnly=yes "${SERVER_USER}@${SERVER_HOST}" \
             'set -e; test "$(id -u)" -eq 0; chmod +x /tmp/callcenter-deploy/install.sh; /tmp/callcenter-deploy/install.sh; systemctl is-active --quiet callcenter; curl -fsS http://127.0.0.1:8080/healthz'
 
+      - name: Read-only Asterisk and voice host preflight
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+        run: |
+          set -euo pipefail
+          ssh -i ~/.ssh/winox_deploy -o IdentitiesOnly=yes "${SERVER_USER}@${SERVER_HOST}" \
+            'bash /opt/callcenter/deploy/sip/voice-host-preflight.sh'
+
       - name: Enable DirectAdmin HTTPS and route the domain to call center
         env:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
