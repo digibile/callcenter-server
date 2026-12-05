@@ -599,7 +599,7 @@ export function createApp(cfg: AppConfig): { server: Server; store: AppStore; pu
             status: httpError ? e.status : null,
             endpoint: httpError ? e.endpoint : "/api/v1/cdr/canceled/noanswer/cumulative/0",
             errorName: e instanceof Error ? e.name : "UnknownError",
-            errorMessage: httpError ? "Matama returned an HTTP error" : e instanceof Error ? e.message.slice(0, 240) : "Unknown failure",
+            errorMessage: httpError ? "Matama returned an HTTP error" : "Network request failed",
           };
           console.error("[matama-connection-test] failed", JSON.stringify(detail));
           return json(res, 200, {
