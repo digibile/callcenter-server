@@ -152,7 +152,11 @@ export class AsteriskMediaSocket {
     const operation = this.sendQueue.then(async () => {
       await this.ready;
       if (this.closed || this.socket.readyState !== 1) throw new Error("Asterisk media WebSocket is not open");
-      while (!this.canSend) await new Promise<void>((resolve) => setTimeout(resolve, 20));
+      const waitUntil = Date.now() + 10000;
+      while (!this.canSend) {
+        if (this.closed || Date.now() >= waitUntil) throw new Error("Asterisk media flow control did not resume");
+        await new Promise<void>((resolve) => setTimeout(resolve, 20));
+      }
       this.vad.setPaused(true);
       const id = randomUUID(), length = Math.ceil(audio.length / this.frameSize) * this.frameSize;
       const padded = new Uint8Array(length); padded.fill(0xff); padded.set(audio);
@@ -204,5 +208,6 @@ export class AsteriskMediaSocket {
     if (!this.started) this.readyReject(error);
     for (const item of this.pendingCompletions.values()) { clearTimeout(item.timer); item.reject(error); }
     this.pendingCompletions.clear();
+    try { this.socket.close(); } catch { /* best effort */ }
   }
 }
