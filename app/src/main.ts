@@ -62,7 +62,9 @@ try {
 const stopAsteriskAi = () => {
   const runtime = asteriskAiRuntime;
   asteriskAiRuntime = null;
-  if (runtime) void runtime.stop().catch(() => undefined);
+  const closeHttpServer = () => server.close(() => process.exit(0));
+  if (runtime) void runtime.stop().catch(() => undefined).finally(closeHttpServer);
+  else closeHttpServer();
 };
 process.once("SIGTERM", stopAsteriskAi);
 process.once("SIGINT", stopAsteriskAi);
