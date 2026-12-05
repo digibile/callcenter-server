@@ -31,14 +31,19 @@ const { server, purge, setupToken, store } = app;
 
 // Existing installations get a dedicated superadmin account on the next restart.
 // Its one-time password is written only to a mode-0600 file beside the database.
-if (store.userCount() > 0 && !store.userAuth("superadmin")) {
-  const password = randomBytes(24).toString("base64url");
-  store.userCreate({ username: "superadmin", displayName: "سوپرادمین", role: "superadmin", extension: null, passHash: hashPassword(password) });
-  const credentialsFile = join(dirname(dbFile), "SUPERADMIN_CREDENTIALS.txt");
-  mkdirSync(dirname(credentialsFile), { recursive: true });
-  writeFileSync(credentialsFile, "username=superadmin\npassword=" + password + "\n", { flag: "wx", mode: 0o600 });
-  try { chmodSync(credentialsFile, 0o600); } catch { /* best effort */ }
-  console.log("SUPERADMIN CREATED: one-time credentials are stored in " + credentialsFile);
+if (store.userCount() > 0) {
+  const existingSuperadmin = store.userAuth("superadmin");
+  if (existingSuperadmin && existingSuperadmin.user.role !== "superadmin") {
+    store.userUpdate(existingSuperadmin.user.id, { role: "superadmin" });
+  } else if (!existingSuperadmin) {
+    const password = randomBytes(24).toString("base64url");
+    store.userCreate({ username: "superadmin", displayName: "سوپرادمین", role: "superadmin", extension: null, passHash: hashPassword(password) });
+    const credentialsFile = join(dirname(dbFile), "SUPERADMIN_CREDENTIALS.txt");
+    mkdirSync(dirname(credentialsFile), { recursive: true });
+    writeFileSync(credentialsFile, "username=superadmin\npassword=" + password + "\n", { flag: "wx", mode: 0o600 });
+    try { chmodSync(credentialsFile, 0o600); } catch { /* best effort */ }
+    console.log("SUPERADMIN CREATED: one-time credentials are stored in " + credentialsFile);
+  }
 }
 setInterval(() => { try { purge(); } catch (e) { console.error("purge failed", e); } }, 24 * 3600_000).unref(); // retention policy, daily
 
