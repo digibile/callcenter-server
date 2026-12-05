@@ -39,7 +39,7 @@ export type AppConfig = {
   setupHtmlPath?: string;
 };
 
-const ROLES: Role[] = ["admin", "supervisor", "operator", "viewer"];
+const ROLES: Role[] = ["superadmin", "admin", "supervisor", "operator", "viewer"];
 const OUTCOMES: NoteOutcome[] = ["resolved", "needs_followup", "transferred", "no_answer", "wrong_number", "other"];
 const PRESENCE = ["available", "busy", "break", "offline"] as const;
 const LANG = /^[a-z]{2}(-[A-Za-z]{2})?$/;
@@ -53,7 +53,7 @@ export function createApp(cfg: AppConfig): { server: Server; store: AppStore; pu
     const b = cfg.bootstrapAdmin;
     if (b) {
       if (b.password.length < 10) throw new Error("bootstrapAdmin password must be at least 10 characters");
-      store.userCreate({ username: b.username, displayName: b.username, role: "admin", extension: null, passHash: hashPassword(b.password) });
+      store.userCreate({ username: b.username, displayName: b.username, role: "superadmin", extension: null, passHash: hashPassword(b.password) });
     } else setupToken = newToken().replace(/[-_]/g, "").slice(0, 24);
   }
   const eq = (a: string, b: string) => timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
@@ -274,8 +274,9 @@ export function createApp(cfg: AppConfig): { server: Server; store: AppStore; pu
         if (b?.extension !== undefined) { if (b.extension && !/^\d{2,15}$/.test(String(b.extension))) return json(res, 400, { error: "invalid extension" }); p.extension = b.extension ? String(b.extension) : null; }
         if (b?.active !== undefined) p.active = !!b.active;
         if (b?.password !== undefined) { if (String(b.password).length < 10) return json(res, 400, { error: "password too short" }); p.passHash = hashPassword(String(b.password)); }
-        const losesAdmin = target.role === "admin" && ((p.role && p.role !== "admin") || p.active === false);
-        if (losesAdmin && store.userList().filter((u) => u.role === "admin" && u.active).length <= 1) return json(res, 409, { error: "at least one active admin is required" });
+        const privileged = (role: Role) => role === "superadmin" || role === "admin";
+        const losesAdmin = privileged(target.role) && ((p.role && !privileged(p.role)) || p.active === false);
+        if (losesAdmin && store.userList().filter((u) => privileged(u.role) && u.active).length <= 1) return json(res, 409, { error: "at least one active administrator is required" });
         const u = store.userUpdate(target.id, p);
         if (p.active === false || p.passHash || p.role) { store.sessionsDeleteForUser(target.id); closeStreams(target.id); }
         log(user, "user.update", { id: target.id, fields: Object.keys(p) });
