@@ -90,7 +90,7 @@ jobs:
       - name: Validate installer shell syntax
         run: bash -n app/install.sh
 
-      - name: Validate voice host preflight without leaking secrets
+      - name: Validate Asterisk installer safety and shell syntax\n        shell: bash\n        run: |\n          set -euo pipefail\n          bash -n app/deploy/sip/install-asterisk-22.sh\n          grep -Fq 'VERSION="22.12.0"' app/deploy/sip/install-asterisk-22.sh\n          grep -Fq 'bindaddr: 127.0.0.1' app/deploy/sip/install-asterisk-22.sh || grep -Fq '127.0.0.1' app/deploy/sip/install-asterisk-22.sh\n          grep -Fq 'ASTERISK_AI_ENABLED' app/deploy/sip/install-asterisk-22.sh\n          grep -Fq 'noload => chan_pjsip.so' app/deploy/sip/install-asterisk-22.sh\n          grep -Fq 'noload => chan_sip.so' app/deploy/sip/install-asterisk-22.sh\n          grep -Fq '5060 5062 8088 8089' app/deploy/sip/install-asterisk-22.sh\n          if grep -Eq 'ufw[[:space:]]|iptables[[:space:]]|nft[[:space:]]+add[[:space:]]+rule' app/deploy/sip/install-asterisk-22.sh; then\n            echo "Installer must not alter firewall rules" >&2\n            exit 1\n          fi\n          echo "Asterisk installer syntax and safe-default checks passed."\n      - name: Validate voice host preflight without leaking secrets
         shell: bash
         run: |
           set -euo pipefail
