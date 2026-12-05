@@ -6,7 +6,7 @@ class FakeSocket implements AsteriskSocketLike {
   readyState = 1;
   listeners = new Map<string, ((...args: unknown[]) => void)[]>();
   sent: (string | Uint8Array)[] = [];
-  on(event: string, listener: (...args: unknown[]) => void): this {
+  on(event: string, listener: (...args: any[]) => void): this {
     const list = this.listeners.get(event) ?? []; list.push(listener); this.listeners.set(event, list); return this;
   }
   send(data: string | Uint8Array): void { this.sent.push(data); }
