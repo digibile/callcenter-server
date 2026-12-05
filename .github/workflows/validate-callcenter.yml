@@ -101,7 +101,7 @@ jobs:
           NOVATEL_SIP_PASSWORD=ci-test-secret
           NOVATEL_SIP_FROM_USER=ci-test-user
           ENV
-          SIP_ENV_FILE="$tmp/sip.env" ASTERISK_CONFIG_DIR="$tmp/asterisk" python3 app/deploy/sip/render-config.py
+          SIP_ALLOW_UNPRIVILEGED=1 SIP_ENV_FILE="$tmp/sip.env" ASTERISK_CONFIG_DIR="$tmp/asterisk" python3 app/deploy/sip/render-config.py
           grep -q 'protocol=tls' "$tmp/asterisk/pjsip-novatel.conf"
           grep -q 'media_encryption=sdes' "$tmp/asterisk/pjsip-novatel.conf"
           grep -q 'dtmf_mode=info' "$tmp/asterisk/pjsip-novatel.conf"
