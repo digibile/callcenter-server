@@ -62,3 +62,40 @@ jobs:
           set -euo pipefail
           ssh -i ~/.ssh/winox_deploy -o IdentitiesOnly=yes "${SERVER_USER}@${SERVER_HOST}" \
             'set -e; test "$(id -u)" -eq 0; chmod +x /tmp/callcenter-deploy/install.sh; /tmp/callcenter-deploy/install.sh; systemctl is-active --quiet callcenter; curl -fsS http://127.0.0.1:8080/healthz'
+
+      - name: Diagnose DirectAdmin HTTPS and domain routing
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+        run: |
+          set -euo pipefail
+          ssh -i ~/.ssh/winox_deploy -o IdentitiesOnly=yes "${SERVER_USER}@${SERVER_HOST}" 'bash -s' <<'REMOTE'
+          set -u
+          DOMAIN=parskalas.ir
+          USER=winox
+          BASE=/usr/local/directadmin/data/users/$USER/domains
+          echo "=== DOMAIN FLAGS ==="
+          grep -E "^(domain|ssl|ip)=" "$BASE/$DOMAIN.conf" 2>/dev/null || true
+          echo "=== CERTIFICATE FILES ==="
+          for f in "$BASE/$DOMAIN.cert" "$BASE/$DOMAIN.cert.combined" "$BASE/$DOMAIN.key"; do
+            if [ -s "$f" ]; then stat -c "%n %s bytes %a %U:%G" "$f"; else echo "MISSING: $f"; fi
+          done
+          CERT="$BASE/$DOMAIN.cert.combined"
+          KEY="$BASE/$DOMAIN.key"
+          if [ -s "$CERT" ] && [ -s "$KEY" ]; then
+            echo "=== CERTIFICATE DETAILS ==="
+            openssl x509 -in "$CERT" -noout -subject -issuer -dates -ext subjectAltName 2>&1 || true
+            echo "=== CERTIFICATE KEY MATCH (HASHES MUST MATCH) ==="
+            openssl x509 -in "$CERT" -pubkey -noout 2>/dev/null | openssl pkey -pubin -outform DER 2>/dev/null | sha256sum
+            openssl pkey -in "$KEY" -pubout -outform DER 2>/dev/null | sha256sum
+          fi
+          echo "=== DIRECTADMIN SSL COMMANDS ==="
+          command -v da || true
+          ls -l /usr/local/directadmin/directadmin /usr/local/directadmin/custombuild/build 2>/dev/null || true
+          echo "=== CURRENT GENERATED HTTPS VHOST ==="
+          nginx -T 2>/dev/null | grep -n -B 3 -A 14 "server_name $DOMAIN www.$DOMAIN" || true
+          echo "=== DOMAIN HTTP RESPONSE ==="
+          curl -sS -o /dev/null -w "HTTP %{http_code}\n" --max-time 8 -H "Host: $DOMAIN" http://127.0.0.1/ || true
+          echo "=== APP HEALTH ==="
+          curl -fsS --max-time 5 http://127.0.0.1:8080/healthz
+          REMOTE
