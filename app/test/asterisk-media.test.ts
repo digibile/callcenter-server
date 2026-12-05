@@ -6,10 +6,11 @@ class FakeSocket implements AsteriskSocketLike {
   readyState = 1;
   listeners = new Map<string, ((...args: unknown[]) => void)[]>();
   sent: (string | Uint8Array)[] = [];
+  afterSend?: (data: string | Uint8Array) => void;
   on(event: string, listener: (...args: any[]) => void): this {
     const list = this.listeners.get(event) ?? []; list.push(listener); this.listeners.set(event, list); return this;
   }
-  send(data: string | Uint8Array): void { this.sent.push(data); }
+  send(data: string | Uint8Array): void { this.sent.push(data); this.afterSend?.(data); }
   close(): void { this.readyState = 3; this.emit("close"); }
   emit(event: string, ...args: unknown[]): void { for (const fn of this.listeners.get(event) ?? []) fn(...args); }
   text(value: string): void { this.emit("message", value, false); }
@@ -42,12 +43,16 @@ test("media socket waits for MEDIA_START and buffers binary playback", async () 
   socket.text("MEDIA_START connection_id:demo channel:WebSocket/demo channel_id:demo format:ulaw optimal_frame_size:160 ptime:20");
   await media.waitUntilReady();
   const send = media.sendAudio(new Uint8Array(161).fill(0x7f));
-  await new Promise((resolve) => setImmediate(resolve));
+  let stop: string | undefined;
+  for (let attempt = 0; attempt < 20 && !stop; attempt++) {
+    await new Promise((resolve) => setImmediate(resolve));
+    stop = socket.sent.filter((item): item is string => typeof item === "string" && item.startsWith("STOP_MEDIA_BUFFERING ")).at(-1);
+  }
   assert.equal(socket.sent[0], "START_MEDIA_BUFFERING");
   assert.ok(socket.sent[1] instanceof Uint8Array);
   assert.equal((socket.sent[1] as Uint8Array).length, 320);
-  const correlation = String(socket.sent[2]).split(/\s+/)[1];
-  socket.text("MEDIA_BUFFERING_COMPLETED " + correlation);
+  assert.ok(stop);
+  socket.text("MEDIA_BUFFERING_COMPLETED " + stop.split(/\s+/)[1]);
   await send;
   media.close();
 });
@@ -97,6 +102,34 @@ test("media playback splits long speech into WebSocket-safe messages", async () 
   const chunks = socket.sent.filter((item) => item instanceof Uint8Array) as Uint8Array[];
   assert.equal(chunks.length, 3);
   assert.ok(chunks.every((chunk) => chunk.length <= 32000));
+  assert.ok(stop);
+  socket.text("MEDIA_BUFFERING_COMPLETED " + stop.split(/\s+/)[1]);
+  await send;
+  media.close();
+});
+
+test("media sender yields to and honors MEDIA_XOFF / MEDIA_XON", async () => {
+  const socket = new FakeSocket();
+  const media = new AsteriskMediaSocket(socket, () => undefined, { completionTimeoutMs: 2000, maxOutputMs: 15000 });
+  socket.text("MEDIA_START channel:WebSocket/demo format:ulaw optimal_frame_size:160");
+  await media.waitUntilReady();
+  let flowControlTriggered = false;
+  socket.afterSend = (data) => {
+    if (!flowControlTriggered && data instanceof Uint8Array) {
+      flowControlTriggered = true;
+      socket.text("MEDIA_XOFF");
+      setTimeout(() => socket.text("MEDIA_XON"), 35);
+    }
+  };
+  const started = Date.now();
+  const send = media.sendAudio(new Uint8Array(90000).fill(0x7f));
+  let stop: string | undefined;
+  for (let attempt = 0; attempt < 100 && !stop; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    stop = socket.sent.filter((item): item is string => typeof item === "string" && item.startsWith("STOP_MEDIA_BUFFERING ")).at(-1);
+  }
+  assert.equal(flowControlTriggered, true);
+  assert.ok(Date.now() - started >= 20, "sender should pause while XOFF is active");
   assert.ok(stop);
   socket.text("MEDIA_BUFFERING_COMPLETED " + stop.split(/\s+/)[1]);
   await send;

@@ -188,6 +188,8 @@ export class AsteriskMediaSocket {
           }
           if (this.closed || this.socket.readyState !== 1) throw new Error("Asterisk media WebSocket closed during playback");
           this.socket.send(padded.subarray(offset, Math.min(offset + maxMessageBytes, padded.length)));
+          // Yield so MEDIA_XOFF / MEDIA_XON events can be processed before the next chunk.
+          await new Promise<void>((resolve) => setImmediate(resolve));
         }
         this.socket.send("STOP_MEDIA_BUFFERING " + id);
         await completed;

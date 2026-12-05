@@ -165,6 +165,8 @@ WorkingDirectory=$INSTALL_DIR
 ExecStart=$NODE_BIN --env-file=$INSTALL_DIR/.env src/main.ts
 Restart=on-failure
 RestartSec=3
+TimeoutStopSec=35
+KillSignal=SIGTERM
 NoNewPrivileges=true
 ProtectSystem=full
 ReadWritePaths=$DATA_DIR
