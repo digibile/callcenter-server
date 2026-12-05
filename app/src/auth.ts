@@ -1,6 +1,6 @@
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 
-export type Role = "admin" | "supervisor" | "operator" | "viewer";
+export type Role = "superadmin" | "admin" | "supervisor" | "operator" | "viewer";
 
 export type Permission =
   | "calls.view" | "customers.view" | "customers.write" | "notes.write" | "tasks.manage" | "click2dial"
@@ -15,6 +15,7 @@ const ALL: Permission[] = [
 
 /** Local role matrix. The platform's central access system replaces this when integrated. */
 export const PERMISSIONS: Record<Role, Permission[]> = {
+  superadmin: ALL,
   admin: ALL,
   supervisor: ALL.filter((p) => p !== "users.manage" && p !== "settings.manage"),
   operator: ["calls.view", "customers.view", "customers.write", "notes.write", "tasks.manage", "click2dial", "kb.view", "audio.view", "ai.decide", "operators.view"],
