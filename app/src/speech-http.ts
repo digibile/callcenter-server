@@ -22,7 +22,7 @@ function required(value: string | undefined, name: string): string {
 
 function safeBaseUrl(value: string): string {
   const url = new URL(value);
-  if (url.protocol !== "https:" && url.hostname !== "127.0.0.1" && url.hostname !== "localhost" && url.hostname !== "::1") {
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && ["127.0.0.1", "localhost", "::1"].includes(url.hostname))) {
     throw new Error("Speech API must use HTTPS unless it is on loopback");
   }
   return url.toString().replace(/\/$/, "");
@@ -65,7 +65,7 @@ export class OpenAiCompatibleSpeech implements SttAdapter, TtsAdapter, NluAdapte
   async transcribe(audio: Uint8Array, language: string): Promise<{ text: string; confidence: number; language?: string }> {
     if (!audio.byteLength || audio.byteLength > this.maxAudioBytes) throw new Error("Input audio is empty or exceeds configured limit");
     const form = new FormData();
-    form.set("file", new Blob([audio], { type: "audio/wav" }), "call.wav");
+    form.set("file", new Blob([audio.slice().buffer as ArrayBuffer], { type: "audio/wav" }), "call.wav");
     form.set("model", this.config.sttModel);
     form.set("language", language.split(/[-_]/)[0]);
     form.set("response_format", "json");
