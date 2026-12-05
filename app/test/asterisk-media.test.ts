@@ -98,7 +98,7 @@ test("media playback splits long speech into WebSocket-safe messages", async () 
   assert.equal(chunks.length, 3);
   assert.ok(chunks.every((chunk) => chunk.length <= 32000));
   assert.ok(stop);
-  socket.text("MEDIA_BUFFERING_COMPLETED " + stop.split(/\\s+/)[1]);
+  socket.text("MEDIA_BUFFERING_COMPLETED " + stop.split(/\s+/)[1]);
   await send;
   media.close();
 });
