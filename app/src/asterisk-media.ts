@@ -62,11 +62,13 @@ export class UlawVoiceActivityDetector {
   private readonly trailingSilenceFrames: number;
   private readonly maxSpeechFrames: number;
   private readonly rmsThreshold: number;
+  private readonly onUtterance: (audio: Uint8Array) => void;
 
   constructor(
-    private readonly onUtterance: (audio: Uint8Array) => void,
+    onUtterance: (audio: Uint8Array) => void,
     options: { rmsThreshold?: number; preRollMs?: number; minSpeechMs?: number; trailingSilenceMs?: number; maxSpeechMs?: number } = {},
   ) {
+    this.onUtterance = onUtterance;
     this.rmsThreshold = options.rmsThreshold ?? 420;
     this.preRollFrames = Math.max(0, Math.min(20, Math.ceil((options.preRollMs ?? 160) / 20)));
     this.minSpeechFrames = Math.max(1, Math.min(100, Math.ceil((options.minSpeechMs ?? 220) / 20)));
@@ -127,11 +129,15 @@ export class AsteriskMediaSocket {
   private readonly ready: Promise<void>;
   private sendQueue: Promise<void> = Promise.resolve();
   private readonly vad: UlawVoiceActivityDetector;
+  private readonly socket: AsteriskSocketLike;
+  private readonly options: { readyTimeoutMs?: number; completionTimeoutMs?: number; maxOutputMs?: number };
   constructor(
-    private readonly socket: AsteriskSocketLike,
+    socket: AsteriskSocketLike,
     onUtterance: (audio: Uint8Array) => void,
-    private readonly options: { readyTimeoutMs?: number; completionTimeoutMs?: number; maxOutputMs?: number } = {},
+    options: { readyTimeoutMs?: number; completionTimeoutMs?: number; maxOutputMs?: number } = {},
   ) {
+    this.socket = socket;
+    this.options = options;
     this.ready = new Promise<void>((resolve, reject) => { this.readyResolve = resolve; this.readyReject = reject; });
     this.vad = new UlawVoiceActivityDetector(onUtterance);
     socket.on("message", (data, isBinary) => this.handleMessage(data, isBinary));
