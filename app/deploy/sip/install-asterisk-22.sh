@@ -29,7 +29,7 @@ read_env() {
 }
 port_is_listening() {
   local port="$1"
-  ss -H -ltn 2>/dev/null | awk -v suffix=":$port" '$4 ~ (suffix "$") { found=1 } END { exit(found ? 0 : 1) }'
+  ss -H -lntup 2>/dev/null | awk -v suffix=":$port" '$5 ~ (suffix "$") { found=1 } END { exit(found ? 0 : 1) }'
 }
 module_loaded() {
   local module="$1"
@@ -115,8 +115,11 @@ else
 fi
 
 say "Preparing the dedicated Asterisk service account"
+if ! getent group asterisk >/dev/null 2>&1; then
+  groupadd --system asterisk
+fi
 if ! id asterisk >/dev/null 2>&1; then
-  useradd --system --home-dir /var/lib/asterisk --shell /usr/sbin/nologin asterisk
+  useradd --system --gid asterisk --home-dir /var/lib/asterisk --shell /usr/sbin/nologin asterisk
 fi
 install -d -o asterisk -g asterisk -m 0750 \
   /var/lib/asterisk /var/lib/asterisk/keys /var/log/asterisk \
