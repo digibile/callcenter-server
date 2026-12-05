@@ -32,7 +32,7 @@ jobs:
         run: |
           set -euo pipefail
           install -m 700 -d ~/.ssh
-          printf '%s\\n' "$SERVER_SSH_KEY" > ~/.ssh/winox_deploy
+          printf '%s\n' "$SERVER_SSH_KEY" > ~/.ssh/winox_deploy
           chmod 600 ~/.ssh/winox_deploy
           ssh-keyscan -H "$SERVER_HOST" >> ~/.ssh/known_hosts
       - name: Wait for deployment and run read-only API probes
