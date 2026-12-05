@@ -69,3 +69,14 @@ test("manual input pause prevents overlapping caller turns", () => {
   for (let i = 0; i < 10; i++) vad.push(silence);
   assert.equal(utterances.length, 1);
 });
+
+test("media socket reports transport failures to its runtime owner", async () => {
+  const socket = new FakeSocket();
+  const media = new AsteriskMediaSocket(socket, () => undefined);
+  socket.text("MEDIA_START channel:WebSocket/demo format:ulaw optimal_frame_size:160");
+  await media.waitUntilReady();
+  let failure: Error | undefined;
+  media.setFailureHandler((error) => { failure = error; });
+  socket.emit("error", new Error("transport lost"));
+  assert.match(failure?.message ?? "", /WebSocket error/);
+});
