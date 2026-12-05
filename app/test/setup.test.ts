@@ -42,6 +42,7 @@ test("setup flow creates the admin, generates the webhook key once, then locks t
     assert.equal((await post({ token, username: "admin", password: "short" })).status, 400);
     const ok = await (await post({ token, username: "admin", displayName: "مدیرکل", password: PW })).json();
     assert.equal(ok.ok, true);
+    assert.equal(a.store.userList()[0]?.role, "superadmin");
     assert.match(ok.webhookKey, /^[0-9a-f]{48}$/);
     assert.equal(ok.webhookPath, "/api/navatel/Voip/Call");
     assert.equal(a.setupToken(), null); // the token is gone
