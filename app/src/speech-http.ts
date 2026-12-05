@@ -44,8 +44,10 @@ export class OpenAiCompatibleSpeech implements SttAdapter, TtsAdapter, NluAdapte
   private readonly timeoutMs: number;
   private readonly maxAudioBytes: number;
   private readonly fetchImpl: FetchLike;
+  private readonly config: OpenAiSpeechConfig;
 
-  constructor(private readonly config: OpenAiSpeechConfig) {
+  constructor(config: OpenAiSpeechConfig) {
+    this.config = config;
     this.baseUrl = safeBaseUrl(required(config.baseUrl, "AI_API_BASE_URL"));
     this.apiKey = required(config.apiKey, "AI_API_KEY");
     required(config.sttModel, "AI_STT_MODEL");
