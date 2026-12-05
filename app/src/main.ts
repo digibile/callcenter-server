@@ -8,6 +8,11 @@ import { MemoryStore, SqliteStore } from "./store.ts";
 
 const env = process.env;
 const dbFile = env.DATABASE_FILE ?? "./data/callcenter.db";
+const superadminPassword = env.SUPERADMIN_PASSWORD;
+if (superadminPassword !== undefined && (superadminPassword.length < 10 || superadminPassword.length > 128)) {
+  console.error("SUPERADMIN_PASSWORD must be 10 to 128 characters.");
+  process.exit(1);
+}
 const novatel = env.NOVATEL_API_TOKEN
   ? new NovatelClient({ baseUrl: env.NOVATEL_API_BASE_URL ?? "https://matama-net.ir", token: env.NOVATEL_API_TOKEN, tenant: env.NOVATEL_TENANT ?? "" })
   : null;
@@ -19,7 +24,9 @@ try {
     audioDir: env.AUDIO_DIR ?? (env.STORAGE === "memory" ? undefined : dirname(dbFile) + "/audio"),
     webhook: { apiKey: env.WEBHOOK_API_KEY || undefined, allowedIps: env.WEBHOOK_ALLOWED_IPS?.split(",").map((s) => s.trim()).filter(Boolean) },
     novatel,
-    bootstrapAdmin: env.ADMIN_USERNAME && env.ADMIN_PASSWORD ? { username: env.ADMIN_USERNAME, password: env.ADMIN_PASSWORD } : undefined,
+    bootstrapAdmin: superadminPassword
+      ? { username: "superadmin", password: superadminPassword, role: "superadmin" }
+      : env.ADMIN_USERNAME && env.ADMIN_PASSWORD ? { username: env.ADMIN_USERNAME, password: env.ADMIN_PASSWORD } : undefined,
     adminPhone: env.NOVATEL_ADMIN_PHONE,
     trustProxy: env.TRUST_PROXY === "1",
   });
@@ -29,20 +36,27 @@ try {
 }
 const { server, purge, setupToken, store } = app;
 
-// Existing installations get a dedicated superadmin account on the next restart.
-// Its one-time password is written only to a mode-0600 file beside the database.
+// Existing installations can set SUPERADMIN_PASSWORD in the process environment to
+// create or rotate the dedicated superadmin credential. The secret is never written to disk or logged.
 if (store.userCount() > 0) {
   const existingSuperadmin = store.userAuth("superadmin");
-  if (existingSuperadmin && existingSuperadmin.user.role !== "superadmin") {
-    store.userUpdate(existingSuperadmin.user.id, { role: "superadmin" });
-  } else if (!existingSuperadmin) {
-    const password = randomBytes(24).toString("base64url");
+  if (existingSuperadmin) {
+    store.userUpdate(existingSuperadmin.user.id, {
+      role: "superadmin",
+      ...(superadminPassword ? { passHash: hashPassword(superadminPassword), active: true } : {}),
+    });
+  } else {
+    const password = superadminPassword ?? randomBytes(24).toString("base64url");
     store.userCreate({ username: "superadmin", displayName: "سوپرادمین", role: "superadmin", extension: null, passHash: hashPassword(password) });
-    const credentialsFile = join(dirname(dbFile), "SUPERADMIN_CREDENTIALS.txt");
-    mkdirSync(dirname(credentialsFile), { recursive: true });
-    writeFileSync(credentialsFile, "username=superadmin\npassword=" + password + "\n", { flag: "wx", mode: 0o600 });
-    try { chmodSync(credentialsFile, 0o600); } catch { /* best effort */ }
-    console.log("SUPERADMIN CREATED: one-time credentials are stored in " + credentialsFile);
+    if (!superadminPassword) {
+      const credentialsFile = join(dirname(dbFile), "SUPERADMIN_CREDENTIALS.txt");
+      mkdirSync(dirname(credentialsFile), { recursive: true });
+      writeFileSync(credentialsFile, "username=superadmin\npassword=" + password + "\n", { flag: "wx", mode: 0o600 });
+      try { chmodSync(credentialsFile, 0o600); } catch { /* best effort */ }
+      console.log("SUPERADMIN CREATED: one-time credentials are stored in " + credentialsFile);
+    } else {
+      console.log("SUPERADMIN CREATED using the configured environment secret.");
+    }
   }
 }
 setInterval(() => { try { purge(); } catch (e) { console.error("purge failed", e); } }, 24 * 3600_000).unref(); // retention policy, daily
