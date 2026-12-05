@@ -1,0 +1,64 @@
+name: Deploy callcenter to winox.ir
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - ".github/workflows/deploy-callcenter.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: callcenter-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check deployment secrets
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+          SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$SERVER_HOST" || { echo "::error::Missing SERVER_HOST secret"; exit 1; }
+          test -n "$SERVER_USER" || { echo "::error::Missing SERVER_USER secret"; exit 1; }
+          test -n "$SERVER_SSH_KEY" || { echo "::error::Missing SERVER_SSH_KEY secret"; exit 1; }
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure SSH
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SERVER_SSH_KEY" > ~/.ssh/winox_deploy
+          chmod 600 ~/.ssh/winox_deploy
+          ssh-keyscan -H "$SERVER_HOST" >> ~/.ssh/known_hosts
+
+      - name: Upload application
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+        run: |
+          set -euo pipefail
+          rsync -az --delete -e "ssh -i ~/.ssh/winox_deploy -o IdentitiesOnly=yes" \
+            app/ "${SERVER_USER}@${SERVER_HOST}:/tmp/callcenter-deploy/"
+
+      - name: Install or update service
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+        run: |
+          set -euo pipefail
+          ssh -i ~/.ssh/winox_deploy -o IdentitiesOnly=yes "${SERVER_USER}@${SERVER_HOST}" \
+            'set -e; test "$(id -u)" -eq 0; chmod +x /tmp/callcenter-deploy/install.sh; /tmp/callcenter-deploy/install.sh; systemctl is-active --quiet callcenter; curl -fsS http://127.0.0.1:8080/healthz'
