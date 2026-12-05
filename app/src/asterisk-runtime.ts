@@ -16,9 +16,11 @@ type ActiveCall = {
   call: InboundTelephonyCall;
   bridgeId: string;
   externalMediaId?: string;
-  media?: { sendAudio(audio: Uint8Array): Promise<void>; pauseInput(paused: boolean): void; close(): void };
+  media?: { sendAudio(audio: Uint8Array): Promise<void>; pauseInput(paused: boolean): void; setFailureHandler(handler: (error: Error) => void): void; close(): void };
   coordinator?: TelephonyAiBridge;
   processingUtterance: boolean;
+  setupComplete: boolean;
+  mediaFailure?: Error;
   closing: boolean;
   setupPromise?: Promise<void>;
   cleanupPromise?: Promise<void>;
@@ -122,11 +124,13 @@ export class AsteriskAiRuntime {
       return;
     }
 
-    const active: ActiveCall = { call, bridgeId: "cc-" + randomUUID(), closing: false, processingUtterance: false };
+    const active: ActiveCall = { call, bridgeId: "cc-" + randomUUID(), closing: false, processingUtterance: false, setupComplete: false };
     this.calls.set(call.id, active);
     active.setupPromise = this.setupCall(active);
     try {
       await active.setupPromise;
+      active.setupComplete = true;
+      if (active.mediaFailure) await this.fallbackSession(active);
     } catch {
       this.onError("Asterisk call setup failed; using safe fallback");
       await this.fallbackSession(active);
@@ -157,6 +161,11 @@ export class AsteriskAiRuntime {
           active.processingUtterance = false;
           if (!active.closing) active.media?.pauseInput(false);
         });
+    });
+    active.media.setFailureHandler((error) => {
+      if (active.closing) return;
+      active.mediaFailure = error;
+      if (active.setupComplete) void this.fallbackSession(active);
     });
     if (active.closing) return;
 
@@ -190,6 +199,7 @@ export class AsteriskAiRuntime {
     if (active.closing) return;
     const decision = await active.coordinator.accept(call);
     if (decision.status !== "accepted") throw new Error("Asterisk call coordinator declined the routed call");
+    if (active.mediaFailure) throw new Error("Asterisk media failed during call startup");
   }
 
   private async finishChannel(channelId: string): Promise<void> {
