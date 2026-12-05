@@ -35,7 +35,7 @@ if (t) {
   mkdirSync(dirname(tokenFile), { recursive: true });
   writeFileSync(tokenFile, t + "\n");
   try { chmodSync(tokenFile, 0o600); } catch { /* best effort */ }
-  console.log(`SETUP MODE: open the site, then enter the setup token found in ${tokenFile} (also printed here): ${t}`);
+  console.log(`SETUP MODE: open the site and enter the one-time token stored in ${tokenFile}.`);
   const timer = setInterval(() => { if (!setupToken()) { try { if (existsSync(tokenFile)) unlinkSync(tokenFile); } catch { /* ignore */ } clearInterval(timer); } }, 3000);
   timer.unref();
 }
