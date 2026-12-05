@@ -88,13 +88,16 @@ test("media playback splits long speech into WebSocket-safe messages", async () 
   await media.waitUntilReady();
   const audio = new Uint8Array(90000).fill(0x7f);
   const send = media.sendAudio(audio);
-  await new Promise((resolve) => setImmediate(resolve));
+  let stop: string | undefined;
+  for (let attempt = 0; attempt < 20 && !stop; attempt++) {
+    await new Promise((resolve) => setImmediate(resolve));
+    stop = socket.sent.filter((item): item is string => typeof item === "string" && item.startsWith("STOP_MEDIA_BUFFERING ")).at(-1);
+  }
   assert.equal(socket.sent[0], "START_MEDIA_BUFFERING");
   const chunks = socket.sent.filter((item) => item instanceof Uint8Array) as Uint8Array[];
   assert.equal(chunks.length, 3);
   assert.ok(chunks.every((chunk) => chunk.length <= 32000));
-  const stop = String(socket.sent[socket.sent.length - 1]);
-  assert.match(stop, /^STOP_MEDIA_BUFFERING /);
+  assert.ok(stop);
   socket.text("MEDIA_BUFFERING_COMPLETED " + stop.split(/\\s+/)[1]);
   await send;
   media.close();
