@@ -63,8 +63,8 @@ export class NovatelClient {
         const res = await this.fetchImpl(url, {
           method,
           headers: {
-            // The guide shows the raw token in Authorization (no "Bearer" prefix).
-            Authorization: this.token,
+            // Matama's live gateway identifies this credential as a JWT and requires the Bearer scheme.
+            Authorization: `Bearer ${this.token}`,
             "Content-Type": "application/json",
           },
           body: body === undefined ? undefined : JSON.stringify(body),
