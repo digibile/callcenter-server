@@ -29,7 +29,7 @@ read_env() {
 }
 port_is_listening() {
   local port="$1"
-  ss -H -lntup 2>/dev/null | awk -v suffix=":$port" '$5 ~ (suffix "$") { found=1 } END { exit(found ? 0 : 1) }'
+  ss -H -lntup 2>/dev/null | awk -v suffix=":$port" '$4 ~ (suffix "$") { found=1 } END { exit(found ? 0 : 1) }'
 }
 module_loaded() {
   local module="$1"
