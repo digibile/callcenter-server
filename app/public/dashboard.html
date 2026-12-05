@@ -317,7 +317,7 @@ const r=await api("/api/connection",{method:"PUT",body:JSON.stringify(body)});co
 $("#cnTest").onclick=async()=>{const m=$("#cnMsg");m.textContent="…";const r=await api("/api/connection/test",{method:"POST"});const j=await r.json();
 m.textContent=r.status===503?"ابتدا توکن را ذخیره کنید.":j.ok?"اتصال برقرار است.":j.error==="network"?"سرور متاما در دسترس نیست (آدرس یا شبکه سرور را بررسی کنید).":"متاما خطا داد (کد "+j.status+"): توکن یا tenant را بررسی کنید."};
 $("#whCopy").onclick=async()=>{try{await navigator.clipboard.writeText($("#whK").textContent);$("#cnMsg").textContent="کلید کپی شد."}catch(e){$("#cnMsg").textContent="کپی نشد؛ دستی انتخاب و کپی کنید."}};
-$("#whRot").onclick=async()=>{if(!confirm("کلید قبلی فوراً از کار می‌افتد و باید در نواتل عوض شود. ادامه می‌دهید؟"))return;const r=await api("/api/connection/webhook-key",{method:"POST"});$("#cnMsg").textContent=r.ok?"کلید جدید ساخته شد؛ آن را در نواتل بگذارید.":"ناموفق";loadConn()};
+$("#whRot").onclick=async()=>{if(!confirm("کلید قبلی فوراً از کار می‌افتد و باید در پنل متاما به‌روزرسانی شود. ادامه می‌دهید؟"))return;const r=await api("/api/connection/webhook-key",{method:"POST"});$("#cnMsg").textContent=r.ok?"کلید جدید ساخته شد؛ آن را در پنل متاما ثبت کنید.":"ناموفق";loadConn()};
 setInterval(()=>{if(TOKEN&&!document.hidden&&!$("#app").hidden)refresh().catch(()=>{})},15000); // fallback if a proxy buffers the live stream
 if(TOKEN)start();else $("#login").hidden=false;
 </script>
