@@ -26,7 +26,7 @@ export type AppConfig = {
   novatel?: NovatelClient | null;
   novatelFetch?: typeof fetch; // tests only: fetch used for the dashboard-configured connection
   adminPhone?: string; // PBX admin phone used by click-to-dial (environment value wins over the saved one)
-  bootstrapAdmin?: { username: string; password: string }; // created only when there are no users yet
+  bootstrapAdmin?: { username: string; password: string; role?: Role }; // created only when there are no users yet
   timeZone?: string;
   audioDir?: string; // default ./data/audio
   store?: AppStore; // defaults to MemoryStore (lost on restart); use SqliteStore for durability
@@ -53,7 +53,7 @@ export function createApp(cfg: AppConfig): { server: Server; store: AppStore; pu
     const b = cfg.bootstrapAdmin;
     if (b) {
       if (b.password.length < 10) throw new Error("bootstrapAdmin password must be at least 10 characters");
-      store.userCreate({ username: b.username, displayName: b.username, role: "superadmin", extension: null, passHash: hashPassword(b.password) });
+      store.userCreate({ username: b.username, displayName: b.username, role: b.role ?? "superadmin", extension: null, passHash: hashPassword(b.password) });
     } else setupToken = newToken().replace(/[-_]/g, "").slice(0, 24);
   }
   const eq = (a: string, b: string) => timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
