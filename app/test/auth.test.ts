@@ -41,8 +41,8 @@ test("numeric CAPTCHA is required and each challenge is single-use", async () =>
   const a = await bootApp({ extra: { requireCaptcha: true } });
   try {
     const challenge = await (await a.raw("/api/captcha")).json() as { id: string; svg: string };
-    const answer = [...challenge.svg.matchAll(/<text[^>]*>([0-9])<\\/text>/g)].map((m) => m[1]).join("");
-    assert.match(answer, /^\\d{5}$/);
+    const answer = [...challenge.svg.matchAll(/<text[^>]*>([0-9])<\/text>/g)].map((m) => m[1]).join("");
+    assert.match(answer, /^\d{5}$/);
     const login = () => a.raw("/api/login", { method: "POST", body: JSON.stringify({ username: "root", password: PW, captchaId: challenge.id, captcha: answer }) });
     assert.equal((await login()).status, 200);
     assert.equal((await login()).status, 400);
