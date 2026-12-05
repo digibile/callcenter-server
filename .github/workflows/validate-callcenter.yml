@@ -101,7 +101,7 @@ jobs:
           grep -Fq 'noload => chan_pjsip.so' app/deploy/sip/install-asterisk-22.sh
           grep -Fq 'noload => chan_sip.so' app/deploy/sip/install-asterisk-22.sh
           grep -Fq '5060 5062 8088 8089' app/deploy/sip/install-asterisk-22.sh
-          grep -Fq 'ss -H -lntup 2>/dev/null | awk -v suffix=\":$port\" \'$4 ~ (suffix \"$\")' app/deploy/sip/install-asterisk-22.sh
+          grep -Fq '$4 ~ (suffix "$") { found=1 }' app/deploy/sip/install-asterisk-22.sh
           if grep -Eq 'ufw[[:space:]]|iptables[[:space:]]|nft[[:space:]]+add[[:space:]]+rule' app/deploy/sip/install-asterisk-22.sh; then
             echo "Installer must not alter firewall rules" >&2
             exit 1
