@@ -27,16 +27,33 @@ button.alt{background:transparent;color:var(--brand)}
 .bars{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--line)}.bars i{display:block;height:100%}.dayrow{display:grid;grid-template-columns:90px 1fr 120px;gap:8px;align-items:center;font-size:13px;margin:4px 0}
 .sc{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:680px;font-size:13px}
 th,td{padding:6px 9px;border-bottom:1px solid var(--line);text-align:start;white-space:nowrap}td.l{direction:ltr;text-align:left}
-#login{max-width:380px;margin:20vh auto}
+#login{max-width:420px;margin:12vh auto;padding:12px}
+.login-card{padding:28px;border-radius:20px;box-shadow:0 18px 55px #14213a18}
+.login-brand{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+.login-mark{width:48px;height:48px;border-radius:15px;background:linear-gradient(135deg,#2457a4,#5b8ee8);display:grid;place-items:center;color:#fff;font-size:23px;font-weight:800}
+.login-sub{margin:4px 0 20px;color:var(--mut);font-size:13px}
+.login-field{display:flex;gap:8px;width:100%;margin:12px 0}
+.login-field input{width:100%;min-width:0;min-height:46px}
+.password-wrap{display:flex;gap:6px;flex:1;min-width:0}
+.password-wrap input{flex:1}
+.eye-btn{min-width:48px;background:transparent;color:var(--brand);border-color:var(--line);font-size:18px}
+.captcha-row{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:14px 0}
+.captcha-image{width:150px;height:62px;border:1px solid var(--line);border-radius:9px;background:#e2e8f0;display:grid;place-items:center;overflow:hidden}
+.login-submit{width:100%;min-height:46px;margin-top:8px;font-size:15px}
+.login-hint{margin-top:14px;text-align:center}
 [hidden]{display:none!important}
 :focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 </style>
 </head>
 <body>
 <main id="login" hidden>
-<section><h1>ورود</h1><p class="muted">با نام کاربری و رمز خود وارد شوید.</p>
-<div class="row"><input id="u" class="l" placeholder="نام کاربری" autocomplete="username" aria-label="نام کاربری"></div>
-<div class="row"><input id="p" class="l" type="password" placeholder="رمز عبور" autocomplete="current-password" aria-label="رمز عبور"><button id="go">ورود</button></div><p id="lerr" class="muted"></p></section>
+<section class="login-card">
+<div class="login-brand"><div class="login-mark">☎</div><div><h1>مرکز تماس هوشمند</h1><div class="muted">ورود مدیران و کارشناسان</div></div></div>
+<p class="login-sub">برای ادامه، اطلاعات حساب کاربری را وارد کنید.</p>
+<div class="login-field"><input id="u" class="l" placeholder="نام کاربری" autocomplete="username" aria-label="نام کاربری"></div>
+<div class="login-field"><div class="password-wrap"><input id="p" class="l" type="password" placeholder="رمز عبور" autocomplete="current-password" aria-label="رمز عبور"><button type="button" class="eye-btn" id="togglePw" aria-label="نمایش رمز" title="نمایش رمز">◉</button></div></div>
+<div class="captcha-row"><div id="captchaArt" class="captcha-image" role="img" aria-label="کد امنیتی عددی"></div><button type="button" class="alt" id="captchaRefresh" title="کد جدید">↻</button><input id="captchaInput" class="l" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="کد ۵ رقمی" aria-label="کد امنیتی" style="width:125px;min-height:46px"></div>
+<button id="go" class="login-submit">ورود به سامانه</button><p id="lerr" class="muted"></p><p class="login-hint muted">اتصال امن و ثبت رویدادهای ورود فعال است.</p></section>
 </main>
 <main id="app" hidden>
 <div class="row" style="justify-content:space-between"><h1>مرکز تماس هوشمند</h1><div class="row"><span id="who" class="muted"></span><a href="/panel" class="muted">پنل اپراتور</a><button class="alt" id="pwb">تغییر رمز</button><button class="alt" id="out">خروج</button></div></div>
@@ -125,10 +142,11 @@ th,td{padding:6px 9px;border-bottom:1px solid var(--line);text-align:start;white
 const $=s=>document.querySelector(s);
 const ROLE={general:"عمومی",services:"خدمات",followup:"پیگیری",support:"پشتیبانی"};
 const OUT={answered:["پاسخ‌داده‌شده","ok"],missed:["ازدست‌رفته","er"],unanswered:["بی‌پاسخ","er"],in_progress:["در جریان",""]};
-let TOKEN=sessionStorage.getItem("cc-token")||"";
+let TOKEN=sessionStorage.getItem("cc-token")||"",captchaId="";
+async function refreshCaptcha(){try{const r=await fetch("/api/captcha",{cache:"no-store"});if(!r.ok)throw new Error();const j=await r.json();captchaId=j.id;$("#captchaArt").innerHTML=j.svg;$("#captchaInput").value=""}catch{$("#lerr").textContent="دریافت کد امنیتی ناموفق بود؛ دوباره تلاش کنید."}}
 async function api(p,o={}){const r=await fetch(p,{...o,headers:{Authorization:"Bearer "+TOKEN,"Content-Type":"application/json",...(o.headers||{})}});
 if(r.status===401){logout();throw new Error("unauthorized")}return r}
-function logout(){TOKEN="";sessionStorage.removeItem("cc-token");$("#app").hidden=true;$("#login").hidden=false}
+function logout(){TOKEN="";sessionStorage.removeItem("cc-token");$("#app").hidden=true;$("#login").hidden=false;refreshCaptcha()}
 function cell(tr,v,cls){const td=document.createElement("td");if(cls)td.className=cls;td.textContent=v??"—";tr.append(td);return td}
 function chip(el,t,c){el.textContent=t;el.className="chip "+c}
 const tm=d=>d?new Date(d).toLocaleString("fa-IR"):"—";
@@ -183,8 +201,10 @@ const need={"دانش و پاسخ‌های تأییدشده":"kb.view","کتاب
 
 document.querySelectorAll("#app section").forEach(s=>{const h=s.querySelector("h2");if(h&&need[h.textContent]&&!can(need[h.textContent]))s.hidden=true});
 await Promise.all([refresh(),loadOps(),loadKb(),loadAudio(),...(can("users.manage")?[loadUsers()]:[]),...(can("reports.view")?[fillReportOps(),loadReport()]:[]),...(can("settings.view")?[loadSettings()]:[]),...(can("settings.manage")?[loadConn()]:[]),...(can("audit.view")?[loadAudit()]:[]),...(can("ai.decide")?[fillSim()]:[])]);stream()}catch(e){}}
-$("#go").onclick=async()=>{const r=await fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:$("#u").value.trim(),password:$("#p").value})});
-if(r.ok){const j=await r.json();TOKEN=j.token;sessionStorage.setItem("cc-token",TOKEN);$("#p").value="";start()}else $("#lerr").textContent=r.status===429?"تلاش بیش از حد؛ کمی بعد دوباره امتحان کنید.":"نام کاربری یا رمز نادرست است."};
+$("#togglePw").onclick=()=>{const shown=$("#p").type==="text";$("#p").type=shown?"password":"text";$("#togglePw").textContent=shown?"◉":"◎";$("#togglePw").setAttribute("aria-label",shown?"نمایش رمز":"پنهان‌کردن رمز")};
+$("#captchaRefresh").onclick=refreshCaptcha;
+$("#go").onclick=async()=>{const r=await fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:$("#u").value.trim(),password:$("#p").value,captchaId,captcha:$("#captchaInput").value.trim()})});
+if(r.ok){const j=await r.json();TOKEN=j.token;sessionStorage.setItem("cc-token",TOKEN);$("#p").value="";start()}else{$("#lerr").textContent=r.status===429?"تلاش بیش از حد؛ کمی بعد دوباره امتحان کنید.":r.status===400?"کد امنیتی اشتباه یا منقضی شده است.":"نام کاربری یا رمز نادرست است.";refreshCaptcha()}};
 $("#out").onclick=async()=>{try{await api("/api/logout",{method:"POST"})}catch(e){}logout()};
 
 const CAT={greeting:"خوشامدگویی",org_intro:"معرفی سازمان",services_intro:"معرفی خدمات",loan_terms:"شرایط تسهیلات",required_documents:"مدارک موردنیاز",faq:"پاسخ به سؤالات پرتکرار",announcement:"اطلاع‌رسانی",hold:"انتظار تماس",closing:"پایان مکالمه",out_of_hours:"خارج از ساعات کاری",campaign:"پیام‌های اختصاصی کمپین‌ها"};
@@ -319,7 +339,7 @@ m.textContent=r.status===503?"ابتدا نشانی، tenant و توکن متا�
 $("#whCopy").onclick=async()=>{try{await navigator.clipboard.writeText($("#whK").textContent);$("#cnMsg").textContent="کلید کپی شد."}catch(e){$("#cnMsg").textContent="کپی نشد؛ دستی انتخاب و کپی کنید."}};
 $("#whRot").onclick=async()=>{if(!confirm("کلید قبلی فوراً از کار می‌افتد و باید در پنل متاما به‌روزرسانی شود. ادامه می‌دهید؟"))return;const r=await api("/api/connection/webhook-key",{method:"POST"});$("#cnMsg").textContent=r.ok?"کلید جدید ساخته شد؛ آن را در پنل متاما ثبت کنید.":"ناموفق";loadConn()};
 setInterval(()=>{if(TOKEN&&!document.hidden&&!$("#app").hidden)refresh().catch(()=>{})},15000); // fallback if a proxy buffers the live stream
-if(TOKEN)start();else $("#login").hidden=false;
+if(TOKEN)start();else{$("#login").hidden=false;refreshCaptcha()}
 </script>
 </body>
 </html>
