@@ -130,6 +130,7 @@ export class AsteriskMediaSocket {
   private readonly ready: Promise<void>;
   private sendQueue: Promise<void> = Promise.resolve();
   private readonly vad: UlawVoiceActivityDetector;
+  private failureHandler?: (error: Error) => void;
   private readonly socket: AsteriskSocketLike;
   private readonly options: { readyTimeoutMs?: number; completionTimeoutMs?: number; maxOutputMs?: number };
   constructor(
@@ -148,6 +149,10 @@ export class AsteriskMediaSocket {
     this.ready.then(() => clearTimeout(timer), () => clearTimeout(timer));
   }
   async waitUntilReady(): Promise<void> { await this.ready; }
+  setFailureHandler(handler: (error: Error) => void): void {
+    this.failureHandler = handler;
+    if (this.closed) handler(new Error("Asterisk media WebSocket is already closed"));
+  }
   pauseInput(paused: boolean): void {
     this.manualInputPaused = paused;
     this.vad.setPaused(this.closed || this.manualInputPaused || this.playbackPaused);
@@ -218,5 +223,6 @@ export class AsteriskMediaSocket {
     for (const item of this.pendingCompletions.values()) { clearTimeout(item.timer); item.reject(error); }
     this.pendingCompletions.clear();
     try { this.socket.close(); } catch { /* best effort */ }
+    this.failureHandler?.(error);
   }
 }
