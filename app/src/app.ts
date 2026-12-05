@@ -182,7 +182,7 @@ export function createApp(cfg: AppConfig): { server: Server; store: AppStore; pu
         }
         if (!/^[A-Za-z0-9._-]{3,40}$/.test(b.username ?? "") || String(b.password ?? "").length < 10 || String(b.password).length > 128) return json(res, 400, { error: "invalid admin (username 3-40 chars; password 10-128 chars)" });
         if (store.userCount() > 0) return json(res, 409, { error: "already_set_up" });
-        const u = store.userCreate({ username: b.username!, displayName: String(b.displayName || b.username).trim().slice(0, 80), role: "admin", extension: null, passHash: hashPassword(b.password!) });
+        const u = store.userCreate({ username: b.username!, displayName: String(b.displayName || b.username).trim().slice(0, 80), role: "superadmin", extension: null, passHash: hashPassword(b.password!) });
         if (!getWebhookKey()) store.settingSet("webhookKey", randomBytes(24).toString("hex"));
         setupToken = null;
         log(u, "setup.complete");
