@@ -134,6 +134,36 @@ test("without Novatel config, Novatel endpoints say not_connected (no fake data)
   } finally { a.done(); }
 });
 
+test("Matama 404 diagnostics are visible in the admin response and persistent audit log", async () => {
+  const a = await bootApp({ extra: {
+    novatelFetch: (async () => new Response("PRIVATE_PROVIDER_BODY", {
+      status: 404,
+      headers: { "content-type": "application/json", "x-request-id": "matama-req-404" },
+    })) as typeof fetch,
+  } });
+  try {
+    const admin = await a.as("root");
+    assert.equal((await admin("/api/connection", { method: "PUT", body: JSON.stringify({
+      baseUrl: "https://matama-net.ir", tenant: "982153467", adminPhone: "989127070757", token: "test-token-value",
+    }) })).status, 200);
+    const response = await admin("/api/connection/test", { method: "POST", body: "{}" });
+    assert.equal(response.status, 200);
+    const result = await response.json() as any;
+    assert.equal(result.ok, false);
+    assert.equal(result.status, 404);
+    assert.equal(result.diagnostic.origin, "https://matama-net.ir");
+    assert.equal(result.diagnostic.endpoint, "/api/v1/cdr/canceled/noanswer/cumulative/0");
+    assert.equal(result.diagnostic.requestId, "matama-req-404");
+    assert.equal(result.diagnostic.tenantConfigured, true);
+    assert.equal(JSON.stringify(result).includes("PRIVATE_PROVIDER_BODY"), false);
+    const audit = a.store.recentAudit(20).find((e) => e.action === "matama.connection.test.failed");
+    assert.ok(audit);
+    assert.equal((audit!.detail as any).status, 404);
+    assert.equal((audit!.detail as any).requestId, "matama-req-404");
+    assert.equal(JSON.stringify(audit).includes("test-token-value"), false);
+  } finally { a.done(); }
+});
+
 test("with Novatel: operator dials from OWN extension; recordings need permission and are audited", async () => {
   const a = await bootApp({ novatel: true });
   try {
