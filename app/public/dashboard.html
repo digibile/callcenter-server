@@ -223,7 +223,7 @@ $("#aUp").onclick=()=>{const f=$("#aF").files[0],m=$("#aMsg");if(!f){m.textConte
 upload("title="+encodeURIComponent($("#aT").value.trim())+"&category="+$("#aC").value+"&language="+$("#aL").value,f,m)};
 
 let PERMS=[];const can=p=>PERMS.includes(p);
-const RL={admin:"مدیرکل",supervisor:"سرپرست",operator:"اپراتور",viewer:"گزارش‌گیر"},PL={available:"آماده",busy:"مشغول",break:"استراحت",offline:"آفلاین"};
+const RL={superadmin:"سوپرادمین",admin:"مدیرکل",supervisor:"سرپرست",operator:"اپراتور",viewer:"گزارش‌گیر"},PL={available:"آماده",busy:"مشغول",break:"استراحت",offline:"آفلاین"};
 function chipEl(t,c){const s=document.createElement("span");s.className="chip "+c;s.textContent=t;return s}
 async function loadPresence(){const {presence}=await(await api("/api/presence")).json();const t=$("#team");t.innerHTML="";
 for(const u of presence){const w=document.createElement("span");w.append(document.createTextNode(u.name+(u.extension?" ("+u.extension+") ":" ")),chipEl(PL[u.status]||u.status,u.status==="available"?"ok":u.status==="offline"?"er":""));w.style.marginInlineEnd="14px";t.append(w)}}
@@ -233,7 +233,7 @@ const rs=document.createElement("select");for(const [k,v] of Object.entries(RL))
 const ex=document.createElement("input");ex.className="l";ex.value=u.extension||"";ex.style.width="90px";ex.onchange=()=>upd(u.id,{extension:ex.value.trim()});cell(tr,"").append(ex);
 cell(tr,"").append(chipEl(u.active?"فعال":"غیرفعال",u.active?"ok":"er"));
 const ac=cell(tr,"");ac.append(btn(u.active?"غیرفعال‌کردن":"فعال‌کردن",()=>upd(u.id,{active:!u.active})));ac.append(btn("رمز جدید",()=>{const pw=prompt("رمز جدید (حداقل ۱۰ نویسه)");if(pw)upd(u.id,{password:pw})}));tb.append(tr)}}
-async function upd(id,body){const r=await api("/api/users/"+id,{method:"PUT",body:JSON.stringify(body)});if(!r.ok){const j=await r.json();alert(j.error==="at least one active admin is required"?"حداقل یک مدیرکل فعال لازم است.":"ثبت نشد: "+j.error)}loadUsers()}
+async function upd(id,body){const r=await api("/api/users/"+id,{method:"PUT",body:JSON.stringify(body)});if(!r.ok){const j=await r.json();alert(j.error==="at least one active administrator is required"?"حداقل یک مدیرکل یا سوپرادمین فعال لازم است.":"ثبت نشد: "+j.error)}loadUsers()}
 for(const [k,v] of Object.entries(RL)){const o=document.createElement("option");o.value=k;o.textContent=v;$("#nR").append(o)}$("#nR").value="operator";
 $("#uAdd").onclick=async()=>{const m=$("#uMsg");const r=await api("/api/users",{method:"POST",body:JSON.stringify({username:$("#nU").value.trim(),displayName:$("#nN").value,role:$("#nR").value,extension:$("#nE").value.trim()||null,password:$("#nP").value})});
 const j=await r.json();m.textContent=r.ok?"کاربر ساخته شد.":r.status===409?"این نام کاربری قبلاً ثبت شده.":"ثبت نشد: نام کاربری (۳ تا ۴۰ نویسه)، رمز (حداقل ۱۰) و داخلی عددی را بررسی کنید.";
