@@ -79,12 +79,12 @@ export class OpenAiCompatibleSpeech implements SttAdapter, TtsAdapter, NluAdapte
     return { text: data.text, confidence: 1, ...(typeof data.language === "string" ? { language: data.language } : {}) };
   }
 
-  async synthesize(text: string, language: string, voiceId: string): Promise<Uint8Array> {
+  async synthesize(text: string, _language: string, voiceId: string): Promise<Uint8Array> {
     if (!text.trim() || text.length > 6000) throw new Error("TTS text is empty or too long");
     const response = await request(this.fetchImpl, `${this.baseUrl}/v1/audio/speech`, {
       method: "POST",
       headers: this.headers({ "Content-Type": "application/json" }),
-      body: JSON.stringify({ model: this.config.ttsModel, input: text, voice: voiceId, response_format: "wav", language }),
+      body: JSON.stringify({ model: this.config.ttsModel, input: text, voice: voiceId, response_format: "wav" }),
     }, this.timeoutMs);
     const bytes = new Uint8Array(await response.arrayBuffer());
     if (!bytes.byteLength || bytes.byteLength > this.maxAudioBytes) throw new Error("Speech provider returned empty or oversized audio");
