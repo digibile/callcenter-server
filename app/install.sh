@@ -124,6 +124,10 @@ fi
 chmod 600 "$INSTALL_DIR/.env"
 DATA_DIR="$(dirname "$(env_get DATABASE_FILE)")"
 mkdir -p "$DATA_DIR"
+command -v npm >/dev/null 2>&1 || fail "npm is required to install production dependencies."
+say "installing production dependencies"
+npm install --omit=dev --no-audit --no-fund --prefix "$INSTALL_DIR"
+
 [ "$NO_USER" = 1 ] || { chown -R "$SERVICE_USER:$SERVICE_USER" "$INSTALL_DIR"; chown -R "$SERVICE_USER:$SERVICE_USER" "$DATA_DIR"; }
 
 # ---- 4. service -------------------------------------------------------------
