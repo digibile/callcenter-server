@@ -27,8 +27,8 @@ def safe(value: str, label: str, pattern: str, max_len: int) -> str:
     return value
 
 def main() -> int:
-    if os.geteuid() != 0:
-        print("Run as root.", file=sys.stderr)
+    if os.geteuid() != 0 and os.environ.get("SIP_ALLOW_UNPRIVILEGED") != "1":
+        print("Run as root (or set SIP_ALLOW_UNPRIVILEGED=1 for isolated tests).", file=sys.stderr)
         return 2
     if not ENV_FILE.is_file():
         print("Missing /etc/callcenter-sip.env; copy the example and fill credentials.", file=sys.stderr)
