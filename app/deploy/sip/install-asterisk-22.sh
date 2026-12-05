@@ -4,13 +4,13 @@
 set -euo pipefail
 umask 077
 
-VERSION="22.12.0"
+ASTERISK_VERSION="22.12.0"
 APP_DIR="${APP_DIR:-/opt/callcenter}"
 APP_ENV="$APP_DIR/.env"
 AST_DIR="/etc/asterisk"
 SRC_ROOT="/usr/local/src"
-SRC_DIR="$SRC_ROOT/asterisk-$VERSION"
-ARCHIVE="$SRC_ROOT/asterisk-$VERSION.tar.gz"
+SRC_DIR="$SRC_ROOT/asterisk-$ASTERISK_VERSION"
+ARCHIVE="$SRC_ROOT/asterisk-$ASTERISK_VERSION.tar.gz"
 BASE_URL="https://downloads.asterisk.org/pub/telephony/asterisk"
 LOCK_FILE="/var/lock/callcenter-asterisk-install.lock"
 
@@ -57,7 +57,7 @@ DISK_GB="$(df -BG --output=avail "$SRC_ROOT" 2>/dev/null | tail -n 1 | tr -dc '0
 if command -v asterisk >/dev/null 2>&1; then
   INSTALLED_VERSION="$(asterisk -V 2>/dev/null || true)"
   case "$INSTALLED_VERSION" in
-    *"Asterisk $VERSION"*) say "Asterisk $VERSION is already installed; checking its local-only configuration." ;;
+    *"Asterisk $ASTERISK_VERSION"*) say "Asterisk $ASTERISK_VERSION is already installed; checking its local-only configuration." ;;
     *) fail "An Asterisk binary already exists ($INSTALLED_VERSION). Refusing to replace an unmanaged version." ;;
   esac
 else
@@ -75,11 +75,11 @@ else
     libopus-dev libasound2-dev libxslt1-dev libtool-bin liburiparser-dev
 
   install -d -o root -g root -m 0755 "$SRC_ROOT"
-  say "Downloading official Asterisk $VERSION source archive"
+  say "Downloading official Asterisk $ASTERISK_VERSION source archive"
   curl --fail --location --silent --show-error --retry 5 --retry-delay 3 \
-    "$BASE_URL/asterisk-$VERSION.tar.gz" -o "$ARCHIVE"
+    "$BASE_URL/asterisk-$ASTERISK_VERSION.tar.gz" -o "$ARCHIVE"
   curl --fail --location --silent --show-error --retry 5 --retry-delay 3 \
-    "$BASE_URL/asterisk-$VERSION.sha256" -o "$ARCHIVE.sha256"
+    "$BASE_URL/asterisk-$ASTERISK_VERSION.sha256" -o "$ARCHIVE.sha256"
 
   SHA256="$(grep -Eo '[A-Fa-f0-9]{64}' "$ARCHIVE.sha256" | head -n 1 || true)"
   [ "${#SHA256}" -eq 64 ] || fail "The official Asterisk SHA-256 file could not be parsed."
@@ -395,7 +395,7 @@ say "Verifying Asterisk version, required modules, and local ARI"
 systemctl is-active --quiet asterisk || fail "Asterisk service did not start."
 VERSION_LINE="$(asterisk -V 2>/dev/null || true)"
 printf 'installed=%s\n' "$VERSION_LINE"
-case "$VERSION_LINE" in *"Asterisk $VERSION"*) ;; *) fail "Asterisk version does not match the pinned source version." ;; esac
+case "$VERSION_LINE" in *"Asterisk $ASTERISK_VERSION"*) ;; *) fail "Asterisk version does not match the pinned source version." ;; esac
 
 for module in chan_websocket.so res_http_websocket.so res_ari.so res_ari_asterisk.so res_ari_bridges.so res_ari_channels.so res_ari_events.so app_stasis.so res_stasis.so; do
   module_loaded "$module" || fail "Required Asterisk module did not load: $module"
@@ -425,7 +425,7 @@ systemctl is-active --quiet callcenter || fail "Callcenter service failed after 
 curl --fail --silent --show-error --connect-timeout 2 --max-time 5 \
   http://127.0.0.1:8080/healthz -o /dev/null || fail "Callcenter health check failed."
 
-say "Asterisk $VERSION is installed. ARI is loopback-only; SIP ports and AI answering remain disabled."
+say "Asterisk $ASTERISK_VERSION is installed. ARI is loopback-only; SIP ports and AI answering remain disabled."
 echo "asterisk_service=active"
 echo "ari_listener=127.0.0.1:8088"
 echo "chan_websocket=loaded"
