@@ -56,3 +56,16 @@ test("media socket rejects an unsupported codec", async () => {
   socket.text("MEDIA_START channel:WebSocket/demo format:opus optimal_frame_size:40");
   await assert.rejects(() => media.waitUntilReady(), /format must be 8 kHz ulaw/);
 });
+
+test("manual input pause prevents overlapping caller turns", () => {
+  const utterances: Uint8Array[] = [];
+  const vad = new UlawVoiceActivityDetector((audio) => utterances.push(audio), { minSpeechMs: 100, trailingSilenceMs: 120 });
+  vad.setPaused(true);
+  for (let i = 0; i < 10; i++) vad.push(toneFrame());
+  for (let i = 0; i < 10; i++) vad.push(silence);
+  assert.equal(utterances.length, 0);
+  vad.setPaused(false);
+  for (let i = 0; i < 10; i++) vad.push(toneFrame());
+  for (let i = 0; i < 10; i++) vad.push(silence);
+  assert.equal(utterances.length, 1);
+});
