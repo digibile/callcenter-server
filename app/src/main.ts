@@ -36,7 +36,7 @@ if (store.userCount() > 0 && !store.userAuth("superadmin")) {
   store.userCreate({ username: "superadmin", displayName: "سوپرادمین", role: "superadmin", extension: null, passHash: hashPassword(password) });
   const credentialsFile = join(dirname(dbFile), "SUPERADMIN_CREDENTIALS.txt");
   mkdirSync(dirname(credentialsFile), { recursive: true });
-  writeFileSync(credentialsFile, "username=superadmin\\npassword=" + password + "\\n", { flag: "wx", mode: 0o600 });
+  writeFileSync(credentialsFile, "username=superadmin\npassword=" + password + "\n", { flag: "wx", mode: 0o600 });
   try { chmodSync(credentialsFile, 0o600); } catch { /* best effort */ }
   console.log("SUPERADMIN CREATED: one-time credentials are stored in " + credentialsFile);
 }
