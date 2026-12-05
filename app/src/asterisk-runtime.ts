@@ -16,8 +16,9 @@ type ActiveCall = {
   call: InboundTelephonyCall;
   bridgeId: string;
   externalMediaId?: string;
-  media?: { sendAudio(audio: Uint8Array): Promise<void>; close(): void };
+  media?: { sendAudio(audio: Uint8Array): Promise<void>; pauseInput(paused: boolean): void; close(): void };
   coordinator?: TelephonyAiBridge;
+  processingUtterance: boolean;
   closing: boolean;
   setupPromise?: Promise<void>;
   cleanupPromise?: Promise<void>;
@@ -121,7 +122,7 @@ export class AsteriskAiRuntime {
       return;
     }
 
-    const active: ActiveCall = { call, bridgeId: "cc-" + randomUUID(), closing: false };
+    const active: ActiveCall = { call, bridgeId: "cc-" + randomUUID(), closing: false, processingUtterance: false };
     this.calls.set(call.id, active);
     active.setupPromise = this.setupCall(active);
     try {
@@ -147,8 +148,15 @@ export class AsteriskAiRuntime {
 
     active.media = await this.ari.connectMedia(connectionId, (audio) => {
       const coordinator = active.coordinator;
-      if (!coordinator || active.closing) return;
-      void coordinator.onUtterance(call.id, audio).catch(() => this.fallbackSession(active));
+      if (!coordinator || active.closing || active.processingUtterance) return;
+      active.processingUtterance = true;
+      active.media?.pauseInput(true);
+      void coordinator.onUtterance(call.id, audio)
+        .catch(() => this.fallbackSession(active))
+        .finally(() => {
+          active.processingUtterance = false;
+          if (!active.closing) active.media?.pauseInput(false);
+        });
     });
     if (active.closing) return;
 
