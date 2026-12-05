@@ -50,7 +50,7 @@ if command -v asterisk >/dev/null 2>&1; then
   if systemctl is-active --quiet asterisk; then
     echo "service=active"
     for module in chan_pjsip.so chan_websocket.so res_ari.so res_ari_channels.so; do
-      if timeout 4 asterisk -rx "module show like $module" 2>/dev/null | grep -q "$module"; then
+      if timeout 4 asterisk -rx "module show like $module" 2>/dev/null | grep -F "$module" | grep -q "Running"; then
         printf '%s=loaded\n' "$module"
       else
         printf '%s=not_loaded\n' "$module"
