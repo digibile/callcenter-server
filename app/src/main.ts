@@ -29,6 +29,7 @@ try {
       : env.ADMIN_USERNAME && env.ADMIN_PASSWORD ? { username: env.ADMIN_USERNAME, password: env.ADMIN_PASSWORD } : undefined,
     adminPhone: env.NOVATEL_ADMIN_PHONE,
     trustProxy: env.TRUST_PROXY === "1",
+    requireCaptcha: true,
   });
 } catch (e) {
   console.error((e as Error).message);
@@ -45,6 +46,7 @@ if (store.userCount() > 0) {
       role: "superadmin",
       ...(superadminPassword ? { passHash: hashPassword(superadminPassword), active: true } : {}),
     });
+    if (superadminPassword) store.sessionsDeleteForUser(existingSuperadmin.user.id);
   } else {
     const password = superadminPassword ?? randomBytes(24).toString("base64url");
     store.userCreate({ username: "superadmin", displayName: "سوپرادمین", role: "superadmin", extension: null, passHash: hashPassword(password) });
