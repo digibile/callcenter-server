@@ -118,12 +118,37 @@ NOVATEL_TENANT=
 NOVATEL_ADMIN_PHONE=
 # Optional: comma-separated Novatel egress IPs allowed to call the webhook
 WEBHOOK_ALLOWED_IPS=
+# Live Asterisk AI answering is disabled until Novatel confirms the DID route.
+ASTERISK_AI_ENABLED=0
+ASTERISK_INBOUND_ROUTE_CONFIRMED=0
+ASTERISK_ARI_BASE_URL=http://127.0.0.1:8088/ari
+ASTERISK_ARI_USERNAME=
+ASTERISK_ARI_PASSWORD=
+ASTERISK_ARI_APP_NAME=callcenter-ai
+ASTERISK_INBOUND_ENDPOINT=novatel-endpoint
+ASTERISK_HUMAN_CONTEXT=
+ASTERISK_HUMAN_EXTENSION=
+ASTERISK_HUMAN_PRIORITY=1
+ASTERISK_AI_MAX_CALLS=5
+ASTERISK_AI_OPERATOR_ID=ai-op-01
+# Configure a Persian-capable OpenAI-compatible STT/TTS/NLU provider before enabling live AI.
+AI_API_BASE_URL=
+AI_API_KEY=
+AI_STT_MODEL=
+AI_TTS_MODEL=
+AI_NLU_MODEL=
+AI_TTS_VOICE_ID=default
+AI_ORG_NAME=
 ENV
   GENERATED=1
 fi
 chmod 600 "$INSTALL_DIR/.env"
 DATA_DIR="$(dirname "$(env_get DATABASE_FILE)")"
 mkdir -p "$DATA_DIR"
+command -v npm >/dev/null 2>&1 || fail "npm is required to install production dependencies."
+say "installing production dependencies"
+npm install --omit=dev --no-audit --no-fund --prefix "$INSTALL_DIR"
+
 [ "$NO_USER" = 1 ] || { chown -R "$SERVICE_USER:$SERVICE_USER" "$INSTALL_DIR"; chown -R "$SERVICE_USER:$SERVICE_USER" "$DATA_DIR"; }
 
 # ---- 4. service -------------------------------------------------------------

@@ -3,3 +3,10 @@
 exten => _X!,1,NoOp(Unrouted Novatel inbound call; AI bridge is not enabled)
  same => n,Log(WARNING,Novatel inbound call received but no approved call route is configured)
  same => n,Hangup(21)
+
+; OPTIONAL approved AI route. This context is not selected by the PJSIP endpoint template.
+; Only change the endpoint context to this value after written Novatel confirmation and owner approval.
+[from-novatel-ai-approved]
+exten => _X!,1,NoOp(Approved Novatel inbound route to the AI operator)
+ same => n,Stasis(callcenter-ai)
+ same => n,Hangup()
