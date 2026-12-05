@@ -59,10 +59,22 @@ try {
 } catch (error) {
   console.error("[asterisk-ai] configuration rejected; call routing remains unchanged:", (error as Error).message);
 }
+let shutdownStarted = false;
 const stopAsteriskAi = () => {
+  if (shutdownStarted) return;
+  shutdownStarted = true;
+  // Do not let long-lived dashboard/SSE connections block a systemd restart.
+  const forceExit = setTimeout(() => process.exit(0), 25000);
+  forceExit.unref();
+  const closeHttpServer = () => {
+    server.close(() => {
+      clearTimeout(forceExit);
+      process.exit(0);
+    });
+    server.closeAllConnections?.();
+  };
   const runtime = asteriskAiRuntime;
   asteriskAiRuntime = null;
-  const closeHttpServer = () => server.close(() => process.exit(0));
   if (runtime) void runtime.stop().catch(() => undefined).finally(closeHttpServer);
   else closeHttpServer();
 };
