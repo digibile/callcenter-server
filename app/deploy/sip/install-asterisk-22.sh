@@ -46,6 +46,7 @@ flock -n 9 || fail "Another Asterisk installation is already running."
 [ "${ID:-}" = "ubuntu" ] || fail "This installer is validated for Ubuntu 22.04."
 [ "${VERSION_ID:-}" = "22.04" ] || fail "This installer expects Ubuntu 22.04."
 
+install -d -o root -g root -m 0755 "$SRC_ROOT"
 CPU_COUNT="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)"
 MEM_MB="$(awk '/MemAvailable:/ {print int($2/1024)}' /proc/meminfo)"
 DISK_GB="$(df -BG --output=avail "$SRC_ROOT" 2>/dev/null | tail -n 1 | tr -dc '0-9')"
@@ -344,8 +345,12 @@ rtpend = 20000
 RTP
 fi
 
-chown root:asterisk "$AST_DIR"/*.conf
-chmod 640 "$AST_DIR"/*.conf
+for config_file in asterisk.conf http.conf ari.conf modules.conf extensions.conf logger.conf rtp.conf; do
+  if [ -f "$AST_DIR/$config_file" ]; then
+    chown root:asterisk "$AST_DIR/$config_file"
+    chmod 640 "$AST_DIR/$config_file"
+  fi
+done
 chown -R asterisk:asterisk /var/lib/asterisk /var/log/asterisk /var/spool/asterisk /run/asterisk
 
 say "Creating loopback-only Asterisk systemd service"
