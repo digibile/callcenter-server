@@ -2,7 +2,7 @@ name: Validate callcenter-server ZIP
 
 on:
   push:
-    branches: [main]
+    branches: [main, "feature/**"]
     paths:
       - "callcenter-server (1).zip"
       - ".github/workflows/validate-callcenter.yml"
@@ -90,6 +90,42 @@ jobs:
       - name: Validate installer shell syntax
         run: bash -n app/install.sh
 
+      - name: Validate voice host preflight without leaking secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n app/deploy/sip/voice-host-preflight.sh
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          mkdir -p "$tmp/app"
+          cat > "$tmp/app/.env" <<'ENV'
+          ASTERISK_AI_ENABLED=0
+          ASTERISK_INBOUND_ROUTE_CONFIRMED=0
+          ASTERISK_ARI_USERNAME=ci-ari-user
+          ASTERISK_ARI_PASSWORD=ci-ari-secret
+          AI_API_KEY=ci-ai-secret
+          AI_API_BASE_URL=https://speech.example
+          AI_STT_MODEL=stt
+          AI_TTS_MODEL=tts
+          AI_NLU_MODEL=nlu
+          ENV
+          cat > "$tmp/sip.env" <<'ENV'
+          NOVATEL_SIP_USERNAME=ci-sip-user
+          NOVATEL_SIP_PASSWORD=ci-sip-secret
+          NOVATEL_SIP_FROM_USER=ci-sip-user
+          ENV
+          printf '[general]\\n' > "$tmp/ari.conf"
+          APP_DIR="$tmp/app" SIP_ENV="$tmp/sip.env" ASTERISK_ENV="$tmp/ari.conf" \
+            bash app/deploy/sip/voice-host-preflight.sh > "$tmp/preflight.log"
+          grep -q 'asterisk_ai_enabled=OFF (explicit)' "$tmp/preflight.log"
+          grep -q 'ASTERISK_ARI_PASSWORD=configured' "$tmp/preflight.log"
+          grep -q 'AI_API_KEY=configured' "$tmp/preflight.log"
+          grep -q 'NOVATEL_SIP_PASSWORD=configured' "$tmp/preflight.log"
+          if grep -Eq 'ci-ari-secret|ci-ai-secret|ci-sip-secret' "$tmp/preflight.log"; then
+            echo "Preflight leaked a test secret" >&2
+            exit 1
+          fi
+          echo "Voice host preflight syntax and secret-redaction checks passed."
       - name: Validate Novatel SIP config renderer
         shell: bash
         run: |

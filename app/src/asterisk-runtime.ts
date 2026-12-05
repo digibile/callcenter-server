@@ -208,6 +208,7 @@ export class AsteriskAiRuntime {
     await this.ari.addChannelsToBridge(active.bridgeId, [call.id, external.id]);
     if (active.closing) return;
     const decision = await active.coordinator.accept(call);
+    if (decision.status === "failed_over") return;
     if (decision.status !== "accepted") throw new Error("Asterisk call coordinator declined the routed call");
     if (active.mediaFailure) throw new Error("Asterisk media failed during call startup");
   }

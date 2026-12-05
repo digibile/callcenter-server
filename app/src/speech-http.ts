@@ -25,7 +25,8 @@ function safeBaseUrl(value: string): string {
   if (url.protocol !== "https:" && !(url.protocol === "http:" && ["127.0.0.1", "localhost", "::1"].includes(url.hostname))) {
     throw new Error("Speech API must use HTTPS unless it is on loopback");
   }
-  return url.toString().replace(/\/$/, "");
+  if (url.username || url.password || url.search || url.hash) throw new Error("Speech API URL must not contain credentials, query, or fragment");
+  return url.toString().replace(/\/$/, "").replace(/\/v1$/i, "");
 }
 
 async function request(fetchImpl: FetchLike, url: string, init: RequestInit, timeoutMs: number): Promise<Response> {

@@ -6,6 +6,7 @@ export type InboundTelephonyCall = { id: string; caller: string | null; destinat
 export type BridgeDecision =
   | { status: "disabled" | "route_unverified" | "duplicate" }
   | { status: "capacity_exceeded"; action: "handoff" }
+  | { status: "failed_over"; action: "handoff" }
   | { status: "accepted"; callId: string };
 export interface TelephonyCallControl {
   answer(callId: string): Promise<void>;
@@ -51,8 +52,18 @@ export class TelephonyAiBridge {
       return { status: "accepted", callId: call.id };
     } catch (error) {
       this.active.delete(call.id);
-      try { await this.control.hangup(call.id); } catch { /* preserve original error */ }
+      let handedOff = false;
+      try {
+        await this.control.handoff(call.id, this.options.fallbackQueue ?? "human-general");
+        handedOff = true;
+      } catch {
+        try { await this.control.hangup(call.id); } catch { /* best effort final cleanup */ }
+      }
       try { await this.conversation.close(call.id); } catch { /* best effort cleanup */ }
+      if (handedOff) {
+        this.completed.add(call.id);
+        return { status: "failed_over", action: "handoff" };
+      }
       throw error;
     }
   }

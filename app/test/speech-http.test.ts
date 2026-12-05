@@ -44,3 +44,26 @@ test("bounds untrusted confidence and rejects oversized audio", async () => {
   });
   await assert.rejects(() => adapter.transcribe(new Uint8Array(1025), "fa"), /exceeds configured limit/);
 });
+
+test("speech provider accepts a base URL that already ends in /v1 without duplicating it", async () => {
+  const seen: string[] = [];
+  const adapter = new OpenAiCompatibleSpeech({
+    baseUrl: "https://ai.example/v1/",
+    apiKey: "test",
+    sttModel: "stt",
+    ttsModel: "tts",
+    nluModel: "nlu",
+    fetchImpl: async (input) => {
+      seen.push(String(input));
+      return new Response(JSON.stringify({ text: "سلام" }), { status: 200 });
+    },
+  });
+  await adapter.transcribe(new Uint8Array([1, 2, 3]), "fa");
+  assert.equal(seen[0], "https://ai.example/v1/audio/transcriptions");
+});
+
+test("speech provider rejects URL-embedded credentials and query strings", () => {
+  const base = { apiKey: "test", sttModel: "stt", ttsModel: "tts", nluModel: "nlu" };
+  assert.throws(() => new OpenAiCompatibleSpeech({ ...base, baseUrl: "https://user:pass@ai.example/v1" }), /must not contain credentials/);
+  assert.throws(() => new OpenAiCompatibleSpeech({ ...base, baseUrl: "https://ai.example/v1?token=secret" }), /must not contain credentials/);
+});
