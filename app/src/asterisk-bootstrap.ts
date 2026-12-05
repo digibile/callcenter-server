@@ -54,7 +54,7 @@ export function createAsteriskAiBootstrap(
   }
   const kb = store.kbList()
     .filter((entry) => entry.status === "approved")
-    .map((entry) => ({ id: entry.id, intent: entry.intent, language: entry.language, text: entry.text, approved: true }));
+    .map((entry) => ({ id: entry.id, intent: entry.intent, language: entry.language.split(/[-_]/)[0].toLowerCase(), text: entry.text, approved: true }));
   if (!kb.some((entry) => entry.language.split(/[-_]/)[0] === "fa")) {
     throw new Error("At least one approved Persian knowledge-base answer is required");
   }
