@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { AsteriskAriClient } from "../src/asterisk-ari.ts";
+import { AsteriskAriClient, supportsAsteriskWebSocketMedia } from "../src/asterisk-ari.ts";
 import type { AsteriskSocketLike } from "../src/asterisk-media.ts";
 
 class FakeSocket implements AsteriskSocketLike {
@@ -59,4 +59,15 @@ test("ARI REST errors do not expose provider response bodies", async () => {
     assert.doesNotMatch(error.message, /sensitive/);
     return true;
   });
+});
+
+test("Asterisk WebSocket media version preflight follows release thresholds", () => {
+  assert.equal(supportsAsteriskWebSocketMedia("Asterisk 20.15.2"), false);
+  assert.equal(supportsAsteriskWebSocketMedia("20.16.0"), true);
+  assert.equal(supportsAsteriskWebSocketMedia("21.10.9"), false);
+  assert.equal(supportsAsteriskWebSocketMedia("21.11.0"), true);
+  assert.equal(supportsAsteriskWebSocketMedia("22.5.9"), false);
+  assert.equal(supportsAsteriskWebSocketMedia("22.6.0"), true);
+  assert.equal(supportsAsteriskWebSocketMedia("23.0.0"), true);
+  assert.equal(supportsAsteriskWebSocketMedia("19.8.0"), false);
 });
