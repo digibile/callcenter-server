@@ -19,12 +19,18 @@ type ActiveCall = {
   media?: { sendAudio(audio: Uint8Array): Promise<void>; close(): void };
   coordinator?: TelephonyAiBridge;
   closing: boolean;
+  setupPromise?: Promise<void>;
+  cleanupPromise?: Promise<void>;
+  fallbackPromise?: Promise<void>;
 };
-
-type AriEventSocket = AsteriskSocketLike;
 
 function validName(value: string): boolean {
   return /^[A-Za-z0-9_.-]{1,80}$/.test(value);
+}
+function configMax(value: number | undefined): number {
+  const max = value ?? 5;
+  if (!Number.isInteger(max) || max < 1 || max > 100) throw new Error("maxConcurrentCalls must be an integer from 1 to 100");
+  return max;
 }
 
 /**
@@ -37,7 +43,7 @@ export class AsteriskAiRuntime {
   private readonly createConversation: (call: InboundTelephonyCall) => TelephonyConversation;
   private readonly onError: (message: string) => void;
   private readonly calls = new Map<string, ActiveCall>();
-  private eventSocket?: AriEventSocket;
+  private eventSocket?: AsteriskSocketLike;
   private started = false;
 
   constructor(options: {
@@ -50,12 +56,11 @@ export class AsteriskAiRuntime {
     this.config = options.config;
     this.createConversation = options.createConversation;
     this.onError = options.onError ?? (() => undefined);
-    const max = configMax(options.config.maxConcurrentCalls);
+    configMax(options.config.maxConcurrentCalls);
     if (!validName(options.config.applicationName) || !validName(options.config.inboundEndpointName)) throw new Error("Invalid Asterisk application or endpoint name");
     if (options.config.humanHandoff && (!validName(options.config.humanHandoff.context) || !/^[A-Za-z0-9_*#.-]{1,80}$/.test(options.config.humanHandoff.extension))) {
       throw new Error("Invalid human handoff dialplan target");
     }
-    void max;
   }
 
   async start(): Promise<boolean> {
@@ -65,13 +70,14 @@ export class AsteriskAiRuntime {
     if (!supportsAsteriskWebSocketMedia(version)) {
       throw new Error("Asterisk chan_websocket media requires 20.16+, 21.11+, 22.6+ or 23+; detected version is unsupported");
     }
-    this.eventSocket = await this.ari.openEvents((event) => this.handleEvent(event));
-    this.eventSocket.on("close", () => {
+    const socket = await this.ari.openEvents((event) => this.handleEvent(event));
+    this.eventSocket = socket;
+    socket.on("close", () => {
       this.started = false;
       this.onError("Asterisk ARI event connection closed");
       void this.fallbackAll();
     });
-    this.eventSocket.on("error", () => {
+    socket.on("error", () => {
       this.onError("Asterisk ARI event connection failed");
       void this.fallbackAll();
     });
@@ -81,19 +87,22 @@ export class AsteriskAiRuntime {
 
   async stop(): Promise<void> {
     this.started = false;
-    try { this.eventSocket?.close(); } catch { /* best effort */ }
+    const socket = this.eventSocket;
     this.eventSocket = undefined;
+    try { socket?.close(); } catch { /* best effort */ }
     await this.fallbackAll();
   }
 
   get activeCalls(): number { return this.calls.size; }
 
   private handleEvent(event: Record<string, unknown>): void {
-    const type = event.type;
     const channel = event.channel as { id?: unknown; name?: unknown; caller?: { number?: unknown }; dialplan?: { exten?: unknown } } | undefined;
     if (!channel || typeof channel.id !== "string") return;
-    if (type === "StasisStart") void this.acceptChannel(channel).catch(() => this.fallbackChannel(channel.id as string));
-    else if (type === "StasisEnd") void this.finishChannel(channel.id);
+    if (event.type === "StasisStart") {
+      void this.acceptChannel(channel).catch(() => this.fallbackChannel(channel.id as string));
+    } else if (event.type === "StasisEnd") {
+      void this.finishChannel(channel.id);
+    }
   }
 
   private async acceptChannel(channel: { id?: unknown; name?: unknown; caller?: { number?: unknown }; dialplan?: { exten?: unknown } }): Promise<void> {
@@ -101,80 +110,109 @@ export class AsteriskAiRuntime {
     const expectedPrefix = "PJSIP/" + this.config.inboundEndpointName + "-";
     if (!channel.name.startsWith(expectedPrefix) || this.calls.has(channel.id)) return;
 
-    const max = configMax(this.config.maxConcurrentCalls);
     const call: InboundTelephonyCall = {
       id: channel.id,
       caller: typeof channel.caller?.number === "string" ? channel.caller.number.slice(0, 40) : null,
       destination: typeof channel.dialplan?.exten === "string" ? channel.dialplan.exten.slice(0, 80) : null,
       receivedAt: new Date().toISOString(),
     };
-    if (this.calls.size >= max) { await this.fallbackChannel(call.id); return; }
+    if (this.calls.size >= configMax(this.config.maxConcurrentCalls)) {
+      await this.fallbackChannel(call.id);
+      return;
+    }
 
     const active: ActiveCall = { call, bridgeId: "cc-" + randomUUID(), closing: false };
     this.calls.set(call.id, active);
+    active.setupPromise = this.setupCall(active);
     try {
-      await this.ari.createMixingBridge(active.bridgeId);
-      const external = await this.ari.createWebSocketExternalMedia();
-      if (typeof external.id !== "string" || !external.id) throw new Error("Asterisk did not create an ExternalMedia channel");
-      active.externalMediaId = external.id;
-      const connectionId = await this.ari.getMediaConnectionId(external.id);
-      active.media = await this.ari.connectMedia(connectionId, (audio) => {
-        const coordinator = active.coordinator;
-        if (!coordinator || active.closing) return;
-        void coordinator.onUtterance(call.id, audio).catch(() => this.fallbackSession(active));
-      });
-      if (active.closing) return;
-      const control = {
-        answer: (id: string) => this.ari.answerChannel(id),
-        play: async (id: string, audio: Uint8Array) => {
-          if (id !== call.id || !active.media || active.closing) throw new Error("Call media session is not ready");
-          await active.media.sendAudio(audio);
-        },
-        handoff: async (id: string) => {
-          if (id !== call.id) throw new Error("Call id mismatch during handoff");
-          await this.releaseMediaResources(active);
-          if (this.config.humanHandoff) {
-            await this.ari.continueChannel(id, this.config.humanHandoff.context, this.config.humanHandoff.extension, this.config.humanHandoff.priority ?? 1);
-          } else {
-            await this.ari.hangupChannel(id);
-          }
-        },
-        hangup: (id: string) => this.ari.hangupChannel(id),
-      };
-      active.coordinator = new TelephonyAiBridge(
-        { enabled: true, inboundRouteConfirmed: true, maxConcurrentCalls: 1 },
-        control,
-        this.createConversation(call),
-      );
-      await this.ari.addChannelsToBridge(active.bridgeId, [call.id, external.id]);
-      if (active.closing) return;
-      await active.coordinator.accept(call);
-    } catch (error) {
+      await active.setupPromise;
+    } catch {
       this.onError("Asterisk call setup failed; using safe fallback");
       await this.fallbackSession(active);
     }
   }
 
+  private async setupCall(active: ActiveCall): Promise<void> {
+    const call = active.call;
+    await this.ari.createMixingBridge(active.bridgeId);
+    if (active.closing) return;
+
+    const external = await this.ari.createWebSocketExternalMedia();
+    if (typeof external.id !== "string" || !external.id) throw new Error("Asterisk did not create an ExternalMedia channel");
+    active.externalMediaId = external.id;
+    if (active.closing) return;
+
+    const connectionId = await this.ari.getMediaConnectionId(external.id);
+    if (active.closing) return;
+
+    active.media = await this.ari.connectMedia(connectionId, (audio) => {
+      const coordinator = active.coordinator;
+      if (!coordinator || active.closing) return;
+      void coordinator.onUtterance(call.id, audio).catch(() => this.fallbackSession(active));
+    });
+    if (active.closing) return;
+
+    const control = {
+      answer: async (id: string) => {
+        if (id !== call.id || active.closing) throw new Error("Call is closing");
+        await this.ari.answerChannel(id);
+      },
+      play: async (id: string, audio: Uint8Array) => {
+        if (id !== call.id || !active.media || active.closing) throw new Error("Call media session is not ready");
+        await active.media.sendAudio(audio);
+      },
+      handoff: async (id: string) => {
+        if (id !== call.id) throw new Error("Call id mismatch during handoff");
+        await this.releaseMediaResources(active);
+        if (this.config.humanHandoff) {
+          await this.ari.continueChannel(id, this.config.humanHandoff.context, this.config.humanHandoff.extension, this.config.humanHandoff.priority ?? 1);
+        } else {
+          await this.ari.hangupChannel(id);
+        }
+      },
+      hangup: (id: string) => this.ari.hangupChannel(id),
+    };
+    active.coordinator = new TelephonyAiBridge(
+      { enabled: true, inboundRouteConfirmed: true, maxConcurrentCalls: 1 },
+      control,
+      this.createConversation(call),
+    );
+
+    await this.ari.addChannelsToBridge(active.bridgeId, [call.id, external.id]);
+    if (active.closing) return;
+    const decision = await active.coordinator.accept(call);
+    if (decision.status !== "accepted") throw new Error("Asterisk call coordinator declined the routed call");
+  }
+
   private async finishChannel(channelId: string): Promise<void> {
     const active = this.calls.get(channelId);
     if (!active) return;
+    active.closing = true;
+    try { await active.setupPromise; } catch { /* setup failure cleanup continues */ }
     try { await active.coordinator?.onHangup(channelId); } catch { /* cleanup continues */ }
     await this.releaseMediaResources(active);
   }
 
   private async fallbackChannel(channelId: string): Promise<void> {
     try {
-      if (this.config.humanHandoff) await this.ari.continueChannel(channelId, this.config.humanHandoff.context, this.config.humanHandoff.extension, this.config.humanHandoff.priority ?? 1);
-      else await this.ari.hangupChannel(channelId);
+      if (this.config.humanHandoff) {
+        await this.ari.continueChannel(channelId, this.config.humanHandoff.context, this.config.humanHandoff.extension, this.config.humanHandoff.priority ?? 1);
+      } else {
+        await this.ari.hangupChannel(channelId);
+      }
     } catch { /* channel may already have left Stasis */ }
   }
 
   private async fallbackSession(active: ActiveCall): Promise<void> {
-    if (active.closing) return;
-    const callId = active.call.id;
-    try { await active.coordinator?.onHangup(callId); } catch { /* best effort */ }
-    await this.releaseMediaResources(active);
-    await this.fallbackChannel(callId);
+    if (active.fallbackPromise) return active.fallbackPromise;
+    active.fallbackPromise = (async () => {
+      active.closing = true;
+      try { await active.setupPromise; } catch { /* setup failure is the reason for fallback */ }
+      try { await active.coordinator?.onHangup(active.call.id); } catch { /* best effort */ }
+      await this.releaseMediaResources(active);
+      await this.fallbackChannel(active.call.id);
+    })();
+    return active.fallbackPromise;
   }
 
   private async fallbackAll(): Promise<void> {
@@ -182,19 +220,16 @@ export class AsteriskAiRuntime {
   }
 
   private async releaseMediaResources(active: ActiveCall): Promise<void> {
-    if (active.closing) return;
+    if (active.cleanupPromise) return active.cleanupPromise;
     active.closing = true;
-    this.calls.delete(active.call.id);
-    try { active.media?.close(); } catch { /* best effort */ }
-    if (active.externalMediaId) {
-      try { await this.ari.hangupChannel(active.externalMediaId); } catch { /* best effort */ }
-    }
-    try { await this.ari.destroyBridge(active.bridgeId); } catch { /* best effort */ }
+    active.cleanupPromise = (async () => {
+      this.calls.delete(active.call.id);
+      try { active.media?.close(); } catch { /* best effort */ }
+      if (active.externalMediaId) {
+        try { await this.ari.hangupChannel(active.externalMediaId); } catch { /* best effort */ }
+      }
+      try { await this.ari.destroyBridge(active.bridgeId); } catch { /* best effort */ }
+    })();
+    return active.cleanupPromise;
   }
-}
-
-function configMax(value: number | undefined): number {
-  const max = value ?? 5;
-  if (!Number.isInteger(max) || max < 1 || max > 100) throw new Error("maxConcurrentCalls must be an integer from 1 to 100");
-  return max;
 }
