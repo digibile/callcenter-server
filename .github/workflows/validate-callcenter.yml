@@ -101,13 +101,13 @@ jobs:
           NOVATEL_SIP_PASSWORD=ci-test-secret
           NOVATEL_SIP_FROM_USER=ci-test-user
           ENV
-          SIP_ALLOW_UNPRIVILEGED=1 SIP_ENV_FILE="$tmp/sip.env" ASTERISK_CONFIG_DIR="$tmp/asterisk" python3 app/deploy/sip/render-config.py
+          SIP_ALLOW_UNPRIVILEGED=1 SIP_ALLOW_UNPRIVILEGED=1 SIP_ENV_FILE="$tmp/sip.env" ASTERISK_CONFIG_DIR="$tmp/asterisk" python3 app/deploy/sip/render-config.py
           grep -q 'protocol=tls' "$tmp/asterisk/pjsip-novatel.conf"
           grep -q 'media_encryption=sdes' "$tmp/asterisk/pjsip-novatel.conf"
           grep -q 'dtmf_mode=info' "$tmp/asterisk/pjsip-novatel.conf"
           grep -q 'ci-test-secret' "$tmp/asterisk/pjsip-novatel.conf"
           test "$(stat -c '%a' "$tmp/asterisk/pjsip-novatel.conf")" = "600"
-          if SIP_ENV_FILE="$tmp/sip.env" ASTERISK_CONFIG_DIR="$tmp/asterisk" python3 app/deploy/sip/render-config.py 2>&1 | grep -q 'ci-test-secret'; then
+          if SIP_ALLOW_UNPRIVILEGED=1 SIP_ENV_FILE="$tmp/sip.env" ASTERISK_CONFIG_DIR="$tmp/asterisk" python3 app/deploy/sip/render-config.py 2>&1 | grep -q 'ci-test-secret'; then
             echo "Secret leaked to renderer output" >&2
             exit 1
           fi
