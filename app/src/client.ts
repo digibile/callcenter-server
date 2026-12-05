@@ -84,7 +84,6 @@ export class NovatelClient {
       endpoint: path,
       status: last instanceof NovatelApiError ? last.status : null,
       errorName: last instanceof Error ? last.name : "UnknownError",
-      errorMessage: last instanceof Error ? last.message.slice(0, 240) : "Unknown failure",
       attempts: this.maxRetries + 1,
     }));
     throw last;
