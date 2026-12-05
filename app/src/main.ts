@@ -1,4 +1,6 @@
 import { NovatelClient } from "./client.ts";
+import { randomBytes } from "node:crypto";
+import { hashPassword } from "./auth.ts";
 import { createApp } from "./app.ts";
 import { dirname, join } from "node:path";
 import { chmodSync, existsSync, mkdirSync, unlinkSync, writeFileSync } from "node:fs";
@@ -25,7 +27,19 @@ try {
   console.error((e as Error).message);
   process.exit(1);
 }
-const { server, purge, setupToken } = app;
+const { server, purge, setupToken, store } = app;
+
+// Existing installations get a dedicated superadmin account on the next restart.
+// Its one-time password is written only to a mode-0600 file beside the database.
+if (store.userCount() > 0 && !store.userAuth("superadmin")) {
+  const password = randomBytes(24).toString("base64url");
+  store.userCreate({ username: "superadmin", displayName: "سوپرادمین", role: "superadmin", extension: null, passHash: hashPassword(password) });
+  const credentialsFile = join(dirname(dbFile), "SUPERADMIN_CREDENTIALS.txt");
+  mkdirSync(dirname(credentialsFile), { recursive: true });
+  writeFileSync(credentialsFile, "username=superadmin\\npassword=" + password + "\\n", { flag: "wx", mode: 0o600 });
+  try { chmodSync(credentialsFile, 0o600); } catch { /* best effort */ }
+  console.log("SUPERADMIN CREATED: one-time credentials are stored in " + credentialsFile);
+}
 setInterval(() => { try { purge(); } catch (e) { console.error("purge failed", e); } }, 24 * 3600_000).unref(); // retention policy, daily
 
 // First run without an admin from the environment: setup mode. The one-time token is shown ONLY on the server.
