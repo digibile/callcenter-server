@@ -50,7 +50,7 @@ th,td{padding:6px 9px;border-bottom:1px solid var(--line);text-align:start;white
 <div class="stat"><span class="muted">میانگین مکالمه (ثانیه)</span><b id="nTalk">—</b></div></div></section>
 <section><h2>تماس‌ها</h2><div class="sc"><table><thead><tr><th>شروع</th><th>مبدأ</th><th>مقصد</th><th>جهت</th><th>مشتری</th><th>اپراتور</th><th>نتیجه</th><th>انتظار</th><th>مکالمه</th><th>ضبط</th></tr></thead><tbody id="calls"></tbody></table></div><p id="noCalls" class="muted">هنوز رویدادی از نواتل نرسیده است.</p><audio id="aud" controls hidden></audio></section>
 <section><h2>وظایف پیگیری (تماس‌های بی‌پاسخ ورودی)</h2><div class="sc"><table><thead><tr><th>شماره مشتری</th><th>خط</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody id="tasks"></tbody></table></div><p id="noTasks" class="muted">وظیفه‌ای نیست.</p></section>
-<section><h2>تماس‌های ازدست‌رفته امروز (API نواتل)</h2><div class="row"><button id="bMiss" class="alt">دریافت</button><span id="mMsg" class="muted"></span></div><div class="sc"><table id="mT" hidden><thead><tr><th>شماره</th><th>خط</th><th>صف</th><th>علت</th><th>زمان</th></tr></thead><tbody></tbody></table></div></section>
+<section><h2>تماس‌های ازدست‌رفته امروز (API متاما)</h2><div class="row"><button id="bMiss" class="alt">دریافت</button><span id="mMsg" class="muted"></span></div><div class="sc"><table id="mT" hidden><thead><tr><th>شماره</th><th>خط</th><th>صف</th><th>علت</th><th>زمان</th></tr></thead><tbody></tbody></table></div></section>
 <section><h2>شماره‌گیری</h2><div class="row"><input id="dFrom" class="l" placeholder="شماره اپراتور" aria-label="شماره اپراتور"><input id="dTo" class="l" placeholder="شماره مشتری" aria-label="شماره مشتری"><button id="bDial">برقراری تماس</button><span id="dMsg" class="muted"></span></div></section>
 <section><h2>دانش و پاسخ‌های تأییدشده</h2>
 <p class="muted">اپراتور هوش مصنوعی فقط از پاسخ‌های «تأییدشده» استفاده می‌کند. ویرایش پاسخ تأییدشده آن را به پیش‌نویس برمی‌گرداند و تأیید دوباره لازم است.</p>
@@ -134,7 +134,7 @@ function chip(el,t,c){el.textContent=t;el.className="chip "+c}
 const tm=d=>d?new Date(d).toLocaleString("fa-IR"):"—";
 const sec=n=>n==null?"—":n.toLocaleString("fa-IR");
 async function loadStatus(){const s=await(await api("/api/status")).json();
-chip($("#stNov"),s.novatelConfigured?"API نواتل: تنظیم شده":"API نواتل: هنوز متصل نشده",s.novatelConfigured?"ok":"");
+chip($("#stNov"),s.novatelConfigured?"API متاما: تنظیم شده":"API متاما: هنوز متصل نشده",s.novatelConfigured?"ok":"");
 chip($("#stHook"),s.webhookEvents?"Webhook: "+s.webhookEvents.toLocaleString("fa-IR")+" رویداد":"Webhook: هنوز رویدادی نرسیده",s.webhookEvents?"ok":"");
 $("#stStore").textContent=s.storage==="sqlite"?"ذخیره‌سازی: دائمی (SQLite)؛ با راه‌اندازی دوباره از بین نمی‌رود.":"ذخیره‌سازی: فقط حافظه؛ با راه‌اندازی دوباره پاک می‌شود.";
 $("#stInfo").textContent=s.lastEventAt?"آخرین رویداد: "+tm(s.lastEventAt):""}
@@ -166,11 +166,11 @@ async function loadOps(){const {operators}=await(await api("/api/operators")).js
 operators.forEach((o,i)=>{const tr=document.createElement("tr");cell(tr,(i+1).toLocaleString("fa-IR"));cell(tr,o.displayName.fa);cell(tr,o.voiceGender==="female"?"خانم":"آقا");
 cell(tr,ROLE[o.role]);cell(tr,o.languages.join(", "),"l");cell(tr,o.status==="draft"?"پیش‌نویس، متصل نشده":o.status);tb.append(tr)})}
 $("#bMiss").onclick=async()=>{const m=$("#mMsg");m.textContent="…";const r=await api("/api/missed");const j=await r.json();
-if(!r.ok){m.textContent=j.error==="not_connected"?"API نواتل هنوز تنظیم نشده (توکن لازم است).":"خطا از نواتل ("+(j.status||r.status)+")";return}
+if(!r.ok){m.textContent=j.error==="not_connected"?"API متاما هنوز تنظیم نشده (توکن لازم است).":"خطا از نواتل ("+(j.status||r.status)+")";return}
 m.textContent=(j.TotalCount?.[0]?.Count??0).toLocaleString("fa-IR")+" مورد";const tb=$("#mT tbody");tb.innerHTML="";$("#mT").hidden=false;
 for(const d of j.Data||[]){const tr=document.createElement("tr");cell(tr,d.caller,"l");cell(tr,d.didNumber,"l");cell(tr,d.queueName);cell(tr,(d.disconnectionCause||[]).join(", "),"l");cell(tr,d.setup_time?new Date(d.setup_time*1000).toLocaleString("fa-IR"):"—");tb.append(tr)}};
 $("#bDial").onclick=async()=>{const m=$("#dMsg");m.textContent="…";const r=await api("/api/click2dial",{method:"POST",body:JSON.stringify({from:$("#dFrom").value.trim(),to:$("#dTo").value.trim()})});const j=await r.json();
-m.textContent=r.ok?"درخواست ارسال شد.":j.error==="not_connected"?"API نواتل یا شماره ادمین هنوز تنظیم نشده.":"خطا: "+(j.error||r.status)};
+m.textContent=r.ok?"درخواست ارسال شد.":j.error==="not_connected"?"API متاما یا شماره ادمین هنوز تنظیم نشده.":"خطا: "+(j.error||r.status)};
 async function refresh(){await Promise.all([loadStatus(),loadCalls(),loadTasks(),loadPresence()])}
 async function stream(){chip($("#stLive"),"زنده: در حال اتصال","");
 try{const r=await api("/api/stream");chip($("#stLive"),"زنده: وصل","ok");const rd=r.body.getReader(),dec=new TextDecoder();let buf="";
@@ -315,7 +315,7 @@ $("#whU").textContent=location.origin+w.path;$("#whK").textContent=w.key||"(از
 $("#cnSave").onclick=async()=>{const body={baseUrl:$("#cnU").value.trim(),tenant:$("#cnT").value.trim(),adminPhone:$("#cnP").value.trim()};if($("#cnK").value.trim())body.token=$("#cnK").value.trim();
 const r=await api("/api/connection",{method:"PUT",body:JSON.stringify(body)});const j=await r.json();$("#cnMsg").textContent=r.ok?"ذخیره شد.":"ثبت نشد: "+j.error;if(r.ok)loadConn()};
 $("#cnTest").onclick=async()=>{const m=$("#cnMsg");m.textContent="…";const r=await api("/api/connection/test",{method:"POST"});const j=await r.json();
-m.textContent=r.status===503?"ابتدا توکن را ذخیره کنید.":j.ok?"اتصال برقرار است.":j.error==="network"?"سرور نواتل در دسترس نیست (آدرس یا شبکه سرور را بررسی کنید).":"نواتل خطا داد (کد "+j.status+"): توکن یا tenant را بررسی کنید."};
+m.textContent=r.status===503?"ابتدا توکن را ذخیره کنید.":j.ok?"اتصال برقرار است.":j.error==="network"?"سرور متاما در دسترس نیست (آدرس یا شبکه سرور را بررسی کنید).":"متاما خطا داد (کد "+j.status+"): توکن یا tenant را بررسی کنید."};
 $("#whCopy").onclick=async()=>{try{await navigator.clipboard.writeText($("#whK").textContent);$("#cnMsg").textContent="کلید کپی شد."}catch(e){$("#cnMsg").textContent="کپی نشد؛ دستی انتخاب و کپی کنید."}};
 $("#whRot").onclick=async()=>{if(!confirm("کلید قبلی فوراً از کار می‌افتد و باید در نواتل عوض شود. ادامه می‌دهید؟"))return;const r=await api("/api/connection/webhook-key",{method:"POST"});$("#cnMsg").textContent=r.ok?"کلید جدید ساخته شد؛ آن را در نواتل بگذارید.":"ناموفق";loadConn()};
 setInterval(()=>{if(TOKEN&&!document.hidden&&!$("#app").hidden)refresh().catch(()=>{})},15000); // fallback if a proxy buffers the live stream
