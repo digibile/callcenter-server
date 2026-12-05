@@ -154,6 +154,16 @@ export function createApp(cfg: AppConfig): { server: Server; store: AppStore; pu
         let body: unknown;
         try { body = await readBody(req); } catch { return json(res, 400, { ok: false, error: "invalid body" }); }
         const r = await hook.handle({ headers: req.headers, body, sourceIp: ip });
+        const hookPayload = body && typeof body === "object" ? body as Partial<WebhookPayload> : null;
+        // Audit delivery metadata only. Never persist ApiKey headers, phone numbers, or the raw webhook body here.
+        log(null, r.body.ok ? "webhook.received" : "webhook.rejected", {
+          status: r.status,
+          duplicate: Boolean(r.body.duplicate),
+          error: r.body.error ?? null,
+          eventType: hookPayload && ["ringing", "answer", "hangup"].includes(String(hookPayload.eventType)) ? hookPayload.eventType : null,
+          direction: hookPayload?.direction ?? null,
+          sourceIp: ip || null,
+        });
         if (r.body.ok && !r.body.duplicate) {
           syncTasks();
           const b = body as WebhookPayload;
@@ -611,23 +621,35 @@ export function createApp(cfg: AppConfig): { server: Server; store: AppStore; pu
         const n = new Date();
         try {
           await nv0.missedCalls({ from_date: `${stamp(n).slice(0, 10)} 00:00:00`, to_date: stamp(n), limit: 1 }, 0);
-          console.info("[matama-connection-test] success");
+          const origin = new URL(storedConn()?.baseUrl ?? "https://matama-net.ir").origin;
+          log(user, "matama.connection.test", { ok: true, origin, tenantConfigured: Boolean(storedConn()?.tenant) });
+          console.info("[matama-connection-test] success", JSON.stringify({ origin, tenantConfigured: Boolean(storedConn()?.tenant) }));
           return json(res, 200, { ok: true });
         } catch (e) {
           const httpError = e instanceof NovatelApiError;
           const detail = {
             kind: httpError ? "http" : "network",
             status: httpError ? e.status : null,
+            origin: httpError ? e.origin : (storedConn()?.baseUrl ?? "https://matama-net.ir"),
             endpoint: httpError ? e.endpoint : "/api/v1/cdr/canceled/noanswer/cumulative/0",
+            contentType: httpError ? e.contentType : null,
+            requestId: httpError ? e.requestId : null,
+            tenantConfigured: Boolean(storedConn()?.tenant),
             errorName: e instanceof Error ? e.name : "UnknownError",
             errorMessage: httpError ? "Matama returned an HTTP error" : "Network request failed",
           };
+          log(user, "matama.connection.test.failed", {
+            kind: detail.kind, status: detail.status, origin: detail.origin,
+            endpoint: detail.endpoint, contentType: detail.contentType,
+            requestId: detail.requestId, tenantConfigured: detail.tenantConfigured,
+            errorName: detail.errorName,
+          });
           console.error("[matama-connection-test] failed", JSON.stringify(detail));
           return json(res, 200, {
             ok: false,
             status: detail.status,
             error: httpError ? "matama_http_error" : "network",
-            diagnostic: { kind: detail.kind, status: detail.status, endpoint: detail.endpoint, errorName: detail.errorName, errorMessage: detail.errorMessage },
+            diagnostic: detail,
           });
         }
       }
