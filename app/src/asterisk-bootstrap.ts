@@ -93,13 +93,14 @@ export function createAsteriskAiBootstrap(
         policy: languagePolicy,
         kb,
         orgName,
+        customerPreferredLanguage: "fa",
         handoffQueue: "human-general",
       }),
       stt: speech,
       nlu: speech,
       tts: speech,
       voiceId,
-      language: languagePolicy.default,
+      language: "fa",
     }),
   });
   return { status: "ready", runtime };
