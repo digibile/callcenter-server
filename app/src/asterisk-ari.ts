@@ -45,6 +45,12 @@ export class AsteriskAriClient {
     if (!Number.isInteger(this.timeoutMs) || this.timeoutMs < 1000 || this.timeoutMs > 60000) throw new Error("ARI request timeout must be between 1000 and 60000 ms");
   }
 
+  async getAsteriskVersion(): Promise<string> {
+    const info = await this.request("GET", "asterisk/info") as { system?: { version?: unknown } };
+    if (typeof info.system?.version !== "string") throw new Error("Asterisk ARI did not return a system version");
+    return info.system.version;
+  }
+
   async answerChannel(channelId: string): Promise<void> {
     await this.request("POST", `channels/${encodeURIComponent(channelId)}/answer`);
   }
@@ -130,4 +136,17 @@ export class AsteriskAriClient {
     if (!type.includes("json")) return undefined;
     return await response.json() as unknown;
   }
+}
+
+/** chan_websocket media is available from these maintained Asterisk release lines. */
+export function supportsAsteriskWebSocketMedia(version: string): boolean {
+  const match = version.match(/(?:^|[^0-9])(\d+)\.(\d+)\.(\d+)/);
+  if (!match) return false;
+  const major = Number(match[1]), minor = Number(match[2]);
+  if (major > 23) return true;
+  if (major === 23) return true;
+  if (major === 22) return minor >= 6;
+  if (major === 21) return minor >= 11;
+  if (major === 20) return minor >= 16;
+  return false;
 }
