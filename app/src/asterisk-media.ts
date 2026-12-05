@@ -173,13 +173,32 @@ export class AsteriskMediaSocket {
       const padded = new Uint8Array(length); padded.fill(0xff); padded.set(audio);
       try {
         this.socket.send("START_MEDIA_BUFFERING");
-        this.socket.send(padded);
         const completed = new Promise<void>((resolve, reject) => {
           const timer = setTimeout(() => { this.pendingCompletions.delete(id); reject(new Error("Asterisk media buffering did not complete")); }, this.options.completionTimeoutMs ?? 45000);
           this.pendingCompletions.set(id, { resolve, reject, timer });
         });
+        // Asterisk's WebSocket implementation caps a single message at about 65.5 KB.
+        // Send smaller chunks and honor MEDIA_XOFF / MEDIA_XON between chunks.
+        const maxMessageBytes = 32000;
+        for (let offset = 0; offset < padded.length; offset += maxMessageBytes) {
+          const waitUntil = Date.now() + 10000;
+          while (!this.canSend) {
+            if (this.closed || Date.now() >= waitUntil) throw new Error("Asterisk media flow control did not resume");
+            await new Promise<void>((resolve) => setTimeout(resolve, 20));
+          }
+          if (this.closed || this.socket.readyState !== 1) throw new Error("Asterisk media WebSocket closed during playback");
+          this.socket.send(padded.subarray(offset, Math.min(offset + maxMessageBytes, padded.length)));
+        }
         this.socket.send("STOP_MEDIA_BUFFERING " + id);
         await completed;
+      } catch (error) {
+        const pending = this.pendingCompletions.get(id);
+        if (pending) {
+          clearTimeout(pending.timer);
+          this.pendingCompletions.delete(id);
+          pending.reject(error instanceof Error ? error : new Error("Asterisk media playback failed"));
+        }
+        throw error;
       } finally {
         this.playbackPaused = false;
         this.vad.setPaused(this.closed || this.manualInputPaused);
