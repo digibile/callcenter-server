@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { readFileSync, writeFileSync, mkdirSync, createReadStream, existsSync } from "node:fs";
 import { join } from "node:path";
-import { randomUUID, randomBytes, createHash, timingSafeEqual } from "node:crypto";
+import { randomUUID, randomBytes, randomInt, createHash, timingSafeEqual } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { Readable } from "node:stream";
 import { NovatelApiError, NovatelClient } from "./client.ts";
@@ -31,6 +31,7 @@ export type AppConfig = {
   audioDir?: string; // default ./data/audio
   store?: AppStore; // defaults to MemoryStore (lost on restart); use SqliteStore for durability
   rateLimitPerMinute?: number;
+  requireCaptcha?: boolean;
   /** Behind a reverse proxy (nginx/Caddy) set true: the client IP is then the LAST X-Forwarded-For entry (the one the proxy appended). Never enable when the app is directly reachable, or the header can be forged. */
   trustProxy?: boolean;
   sessionHours?: number;
@@ -78,6 +79,7 @@ export function createApp(cfg: AppConfig): { server: Server; store: AppStore; pu
   const presence = new Map<string, { status: string; at: string }>();
   const hits = new Map<string, { n: number; reset: number }>();
   const fails = new Map<string, { n: number; reset: number }>();
+  const captchaChallenges = new Map<string, { answer: string; expiresAt: number; ip: string }>();
   const limit = cfg.rateLimitPerMinute ?? 240;
   const audioDir = cfg.audioDir ?? "./data/audio";
   const dashPath = cfg.dashboardHtmlPath ?? new URL("../public/dashboard.html", import.meta.url).pathname;
@@ -170,6 +172,18 @@ export function createApp(cfg: AppConfig): { server: Server; store: AppStore; pu
         return void res.end(page);
       }
       if (req.method === "GET" && path === "/healthz") return json(res, 200, { ok: true });
+      if (req.method === "GET" && path === "/api/captcha") {
+        const stamp = Date.now();
+        for (const [id, item] of captchaChallenges) if (item.expiresAt < stamp) captchaChallenges.delete(id);
+        if (captchaChallenges.size > 5000) captchaChallenges.clear();
+        const id = randomBytes(18).toString("base64url");
+        const answer = String(randomInt(10000, 100000));
+        const bars = Array.from({ length: 7 }, (_, i) => '<path d="M' + (i * 22) + ' ' + randomInt(5, 48) + ' l' + randomInt(18, 38) + ' ' + randomInt(-8, 8) + '" stroke="#64748b" stroke-opacity=".35" stroke-width="1.5"/>').join("");
+        const digits = [...answer].map((d, i) => '<text x="' + (20 + i * 27) + '" y="' + randomInt(35, 54) + '" transform="rotate(' + randomInt(-12, 13) + ' ' + (20 + i * 27) + ' 34)" font-size="29" font-family="monospace" font-weight="700" fill="#172554">' + d + '</text>').join("");
+        const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="150" height="62" viewBox="0 0 150 62"><rect width="150" height="62" rx="9" fill="#e2e8f0"/>' + bars + digits + '</svg>';
+        captchaChallenges.set(id, { answer, expiresAt: stamp + 180000, ip });
+        return json(res, 200, { id, svg });
+      }
       if (setupToken !== null && path.startsWith("/api/")) {
         if (req.method !== "POST" || path !== "/api/setup") return json(res, 503, { error: "setup_required" });
         const f = fails.get("setup:" + ip), nowMs = Date.now();
@@ -197,7 +211,14 @@ export function createApp(cfg: AppConfig): { server: Server; store: AppStore; pu
       else if (++h.n > limit) return json(res, 429, { error: "rate_limited" });
 
       if (req.method === "POST" && path === "/api/login") {
-        const b = (await readBody(req).catch(() => null)) as { username?: string; password?: string } | null;
+        const b = (await readBody(req).catch(() => null)) as { username?: string; password?: string; captchaId?: string; captcha?: string } | null;
+        if (cfg.requireCaptcha) {
+          const challenge = captchaChallenges.get(String(b?.captchaId ?? ""));
+          captchaChallenges.delete(String(b?.captchaId ?? ""));
+          if (!challenge || challenge.expiresAt < now || challenge.ip !== ip || !eq(String(b?.captcha ?? ""), challenge.answer)) {
+            return json(res, 400, { error: "captcha_invalid" });
+          }
+        }
         // two buckets: per (client, username) and per client. On shared hosting the client IP may be unknown ("" for everyone),
         // so a single per-IP bucket would let one attacker lock all users out; the per-user bucket keeps that damage to one account.
         const kUser = `${ip}|${String(b?.username ?? "").toLowerCase().slice(0, 40)}`;
