@@ -24,13 +24,16 @@ export interface TelephonyConversation {
 }
 /** Lifecycle coordinator. RTP, VAD, STT/TTS streaming and ARI remain adapter components. */
 export class TelephonyAiBridge {
+  private readonly options: { enabled?: boolean; inboundRouteConfirmed?: boolean; maxConcurrentCalls?: number; fallbackQueue?: string };
+  private readonly control: TelephonyCallControl;
+  private readonly conversation: TelephonyConversation;
   private readonly active = new Map<string, InboundTelephonyCall>();
   private readonly completed = new Set<string>();
   constructor(
-    private readonly options: { enabled?: boolean; inboundRouteConfirmed?: boolean; maxConcurrentCalls?: number; fallbackQueue?: string },
-    private readonly control: TelephonyCallControl,
-    private readonly conversation: TelephonyConversation,
-  ) {}
+    options: { enabled?: boolean; inboundRouteConfirmed?: boolean; maxConcurrentCalls?: number; fallbackQueue?: string },
+    control: TelephonyCallControl,
+    conversation: TelephonyConversation,
+  ) { this.options = options; this.control = control; this.conversation = conversation; }
   async accept(call: InboundTelephonyCall): Promise<BridgeDecision> {
     if (this.options.enabled !== true) return { status: "disabled" };
     if (this.options.inboundRouteConfirmed !== true) return { status: "route_unverified" };
