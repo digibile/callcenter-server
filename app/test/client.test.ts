@@ -16,11 +16,11 @@ function fake(responses: Array<Response | Error>) {
 const mkClient = (f: typeof fetch) => new NovatelClient({ baseUrl: "https://matama-net.ir/", token: "TKN", tenant: "t1", fetchImpl: f, maxRetries: 2 });
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status });
 
-test("cdrLogs hits documented path with raw token", async () => {
+test("cdrLogs uses documented path and JWT Bearer authorization", async () => {
   const { calls, f } = fake([json({ ok: 1 })]);
   await mkClient(f).cdrLogs({ from_date: "2024-06-10 00:00:00", to_date: "2024-06-11 00:00:00" }, 0);
   assert.equal(calls[0].url, "https://matama-net.ir/cdr/api/v2/cdr/cdrLogs/t1/0");
-  assert.equal((calls[0].init.headers as Record<string, string>).Authorization, "TKN");
+  assert.equal((calls[0].init.headers as Record<string, string>).Authorization, "Bearer TKN");
 });
 test("upstream HTTP errors expose safe origin and request metadata without response body", async () => {
   const marker = "PRIVATE_CALLER_DATA";
