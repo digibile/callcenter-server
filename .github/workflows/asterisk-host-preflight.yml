@@ -69,6 +69,18 @@ jobs:
           echo
           node --version 2>/dev/null || true
           node -p "require('/opt/callcenter/node_modules/ws/package.json').version" 2>/dev/null || echo "WS_RUNTIME_DEPENDENCY=missing"
+          echo "=== CONTAINER RUNTIME AVAILABILITY ==="
+          if command -v docker >/dev/null 2>&1; then
+            docker --version
+            docker compose version 2>/dev/null || true
+            docker info --format 'DOCKER_SERVER={{.ServerVersion}}' 2>/dev/null || echo "DOCKER_DAEMON=not-running-or-unavailable"
+            printf 'RUNNING_CONTAINERS='; docker ps -q 2>/dev/null | wc -l
+          else
+            echo "DOCKER_BINARY=missing"
+          fi
+          if command -v podman >/dev/null 2>&1; then podman --version; else echo "PODMAN_BINARY=missing"; fi
+          echo "=== BUILD TOOLCHAIN ==="
+          for tool in gcc make pkg-config git curl; do if command -v "$tool" >/dev/null 2>&1; then printf '%s=' "$tool"; command -v "$tool"; else echo "$tool=missing"; fi; done
           echo "=== ASTERISK BINARY AND PACKAGE ==="
           if command -v asterisk >/dev/null 2>&1; then
             command -v asterisk
