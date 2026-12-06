@@ -49,10 +49,10 @@ import sys
 p = Path(sys.argv[1])
 lines = p.read_text(encoding="utf-8").splitlines()
 lines = [line for line in lines if line not in ("#include pjsip.novatel.conf", "; Optional Novatel outbound SIP registration profile")]
-p.write_text("\\n".join(lines).rstrip() + "\\n", encoding="utf-8")
+p.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
 PYDISABLE
   fi
-  printf 'NOVATEL_SIP=disabled (fail-closed)\\n'
+  printf 'NOVATEL_SIP=disabled (fail-closed)\n'
   exit 0
 fi
 USERNAME="${NOVATEL_SIP_USERNAME:-}"
