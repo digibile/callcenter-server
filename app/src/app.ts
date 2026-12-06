@@ -66,8 +66,15 @@ export function createApp(cfg: AppConfig): { server: Server; store: AppStore; pu
   const storedConn = (): Conn | null => {
     const c = store.settingGet("novatel") as Conn | null;
     if (!c) return null;
+    // parskalas.ir is the public webhook receiver, never the upstream Matama API.
+    // Earlier production diagnostics confirmed matama-net.ir as the API origin.
+    const rawBaseUrl = String(c.baseUrl ?? "").replace(/\/+$/, "");
+    const baseUrl = rawBaseUrl.toLowerCase() === "https://parskalas.ir" ? "https://matama-net.ir" : rawBaseUrl;
     // Matama support confirmed the tenant domain; migrate the previously stored numeric tenant transparently.
-    return { ...c, tenant: !c.tenant || c.tenant === "982153467" ? "matama.sgas.ir" : c.tenant };
+    const tenant = !c.tenant || c.tenant === "982153467" ? "matama.sgas.ir" : c.tenant;
+    const migrated = { ...c, baseUrl: baseUrl || "https://matama-net.ir", tenant };
+    if (migrated.baseUrl !== c.baseUrl || migrated.tenant !== c.tenant) store.settingSet("novatel", migrated);
+    return migrated;
   };
   let cachedNv: { sig: string; client: NovatelClient } | null = null;
   const novatel = (): NovatelClient | null => {
@@ -180,7 +187,7 @@ export function createApp(cfg: AppConfig): { server: Server; store: AppStore; pu
         });
         if (r.body.ok && !r.body.duplicate) {
           syncTasks();
-          const b = body as WebhookPayload;
+          const b = normalizedBody as WebhookPayload;
           if (b.eventType === "ringing" && b.direction === "in") {
             const from = b.source ? normalizePhone(b.source) : null;
             incoming({ callKey: b.linkedId ?? b.callID, from, to: b.destination ? normalizePhone(b.destination) : null, customer: from ? store.customerByPhone(from) : null, at: new Date().toISOString() }, b.destination ? normalizePhone(b.destination) : null);
@@ -610,6 +617,7 @@ export function createApp(cfg: AppConfig): { server: Server; store: AppStore; pu
         const tenant = String(b?.tenant ?? c?.tenant ?? "matama.sgas.ir").trim(), phoneIn = String(b?.adminPhone ?? c?.adminPhone ?? "").trim();
         const token = typeof b?.token === "string" && b.token.trim() ? b.token.trim() : c?.token ?? "";
         const admin = phoneIn ? normalizePhone(phoneIn) : "";
+        if (baseUrl.toLowerCase() === "https://parskalas.ir") return json(res, 400, { error: "parskalas.ir is the webhook receiver, not the Matama API; use the Matama API address (currently https://matama-net.ir)" });
         if (!/^https:\/\/[A-Za-z0-9.-]+(:\d+)?$/.test(baseUrl) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(baseUrl)) return json(res, 400, { error: "baseUrl must be an https address like https://matama-net.ir" });
         if (!/^[\w.-]{0,64}$/.test(tenant)) return json(res, 400, { error: "invalid tenant" });
         if (phoneIn && (!admin || !/^\d{6,15}$/.test(admin))) return json(res, 400, { error: "invalid admin phone" });
