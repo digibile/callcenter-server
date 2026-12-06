@@ -107,6 +107,7 @@ jobs:
           bash -n app/install.sh
           bash -n app/deploy/asterisk/install-container.sh
           docker compose -f app/deploy/asterisk/compose.yaml config --quiet
+          grep -Fq 'FROM public.ecr.aws/ubuntu/ubuntu:22.04' app/deploy/asterisk/Dockerfile
           grep -Fq 'USER 10001:10001' app/deploy/asterisk/Dockerfile
           grep -Fq 'user: "10001:10001"' app/deploy/asterisk/compose.yaml
           grep -Fq 'astcachedir => /var/lib/asterisk/cache' app/deploy/asterisk/config/asterisk.conf

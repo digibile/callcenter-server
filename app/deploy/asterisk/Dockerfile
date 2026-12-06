@@ -1,4 +1,4 @@
-FROM ubuntu:22.04
+FROM public.ecr.aws/ubuntu/ubuntu:22.04
 
 ARG ASTERISK_VERSION=22.12.0
 ENV DEBIAN_FRONTEND=noninteractive
