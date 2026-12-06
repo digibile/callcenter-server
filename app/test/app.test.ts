@@ -152,7 +152,7 @@ test("Matama 404 diagnostics are visible in the admin response and persistent au
     assert.equal(result.ok, false);
     assert.equal(result.status, 404);
     assert.equal(result.diagnostic.origin, "https://matama-net.ir");
-    assert.equal(result.diagnostic.endpoint, "/cdr/api/v2/cdr/cdrLogs/982153467/0");
+    assert.equal(result.diagnostic.endpoint, "/cdr/api/v2/cdr/cdrLogs/matama.sgas.ir/0");
     assert.equal(result.diagnostic.requestId, "matama-req-404");
     assert.equal(result.diagnostic.tenantConfigured, true);
     assert.equal(JSON.stringify(result).includes("PRIVATE_PROVIDER_BODY"), false);
