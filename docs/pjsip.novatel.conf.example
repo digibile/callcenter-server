@@ -1,0 +1,58 @@
+; TEMPLATE ONLY. Do not include real credentials in Git.
+; Review docs/NOVATEL-IP-PHONE-SIP.fa.md and obtain provider network/TLS details first.
+; Replace every __PLACEHOLDER__ using a root-owned secret/configuration process.
+; This template does NOT configure inbound DID routing or an inbound identify match.
+
+[transport-tls-novatel]
+type=transport
+protocol=tls
+bind=0.0.0.0:5062
+method=tlsv1_2
+cert_file=/etc/asterisk/keys/__LOCAL_CERTIFICATE__.pem
+priv_key_file=/etc/asterisk/keys/__LOCAL_PRIVATE_KEY__.pem
+ca_list_file=/etc/ssl/certs/ca-certificates.crt
+verify_server=yes
+verify_client=no
+
+[navatel-auth]
+type=auth
+auth_type=userpass
+username=__IP_PHONE_USERNAME__
+password=__IP_PHONE_PASSWORD__
+
+[navatel-aor]
+type=aor
+contact=sips:voice.navaphone.com:5062
+qualify_frequency=60
+
+[navatel-registration]
+type=registration
+transport=transport-tls-novatel
+outbound_auth=navatel-auth
+server_uri=sips:voice.navaphone.com:5062
+client_uri=sip:__IP_PHONE_USERNAME__@voice.navaphone.com
+retry_interval=60
+forbidden_retry_interval=300
+expiration=300
+
+[navatel-endpoint]
+type=endpoint
+transport=transport-tls-novatel
+context=from-novatel
+disallow=all
+allow=ulaw
+allow=alaw
+; Enable opus only after confirming the Asterisk codec module is installed:
+; allow=opus
+dtmf_mode=info
+media_encryption=sdes
+direct_media=no
+rtp_symmetric=yes
+force_rport=yes
+rewrite_contact=yes
+from_domain=voice.navaphone.com
+from_user=__IP_PHONE_USERNAME__
+outbound_auth=navatel-auth
+aors=navatel-aor
+; No inbound identify section is included: ask Novatel for signaling source IPs
+; and the approved DID/trunk routing before creating one.
