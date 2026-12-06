@@ -4,7 +4,7 @@ ARG ASTERISK_VERSION=22.12.0
 ENV DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential ca-certificates curl wget pkg-config gosu autoconf automake libtool libtool-bin bison flex \
+    build-essential ca-certificates curl wget pkg-config autoconf automake libtool libtool-bin bison flex \
     libedit-dev libjansson-dev libxml2-dev libsqlite3-dev uuid-dev libssl-dev \
     libncurses5-dev libnewt-dev libcurl4-openssl-dev libspeexdsp-dev \
     libogg-dev libvorbis-dev libopus-dev libasound2-dev libsrtp2-dev \
@@ -56,9 +56,6 @@ RUN groupadd --system --gid 10001 asterisk \
        /var/spool/asterisk /run/asterisk \
     && install -d -o root -g asterisk -m 0750 /etc/asterisk
 
-COPY docker-entrypoint.sh /usr/local/sbin/docker-entrypoint.sh
-RUN chmod 0755 /usr/local/sbin/docker-entrypoint.sh
-
+USER 10001:10001
 EXPOSE 8088/tcp
-ENTRYPOINT ["/usr/local/sbin/docker-entrypoint.sh"]
-CMD ["/usr/sbin/asterisk", "-f", "-U", "asterisk", "-G", "asterisk", "-C", "/etc/asterisk/asterisk.conf"]
+CMD ["/usr/sbin/asterisk", "-f", "-C", "/etc/asterisk/asterisk.conf"]
