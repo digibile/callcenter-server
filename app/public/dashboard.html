@@ -186,7 +186,7 @@ body{background:radial-gradient(ellipse at 12% 0%,#e8edff 0,transparent 36%),var
  const root=document.getElementById("app"); if(!root||root.querySelector(".cc-sidebar"))return;
  const sections=[...root.querySelectorAll(":scope > section")];
  const aside=document.createElement("aside"); aside.className="cc-sidebar";
- aside.innerHTML='<div class="cc-brand"><div class="cc-brand-mark">☎</div><div><strong>مرکز تماس سازمانی</strong><small>پلتفرم ارتباط با مشتری</small></div></div><div class="cc-nav-label">فضای مدیریت</div><nav class="cc-nav" aria-label="منوی مدیریت"></nav><div class="cc-sidebar-foot"><a class="cc-update" href="https://github.com/digibile/callcenter-server/actions/workflows/deploy-callcenter.yml" target="_blank" rel="noopener noreferrer">↻ <span>مدیریت به‌روزرسانی</span></a><div class="cc-foot-note">انتشار نسخه از طریق گردش‌کار امن GitHub</div></div>';
+ aside.innerHTML='<div class="cc-brand"><div class="cc-brand-mark">☎</div><div><strong>مرکز تماس سازمانی</strong><small>پلتفرم ارتباط با مشتری</small></div></div><div class="cc-nav-label">فضای مدیریت</div><nav class="cc-nav" aria-label="منوی مدیریت"></nav><div class="cc-sidebar-foot"><a class="cc-update" href="https://github.com/digibile/callcenter-server/actions/workflows/deploy-callcenter.yml" target="_blank" rel="noopener noreferrer">↻ <span>بررسی و اجرای به‌روزرسانی</span></a><div class="cc-foot-note">انتشار نسخه از طریق گردش‌کار امن GitHub</div></div>';
  const nav=aside.querySelector(".cc-nav");
  sections.forEach((section,i)=>{
    const h=section.querySelector("h2"); if(!h)return;
