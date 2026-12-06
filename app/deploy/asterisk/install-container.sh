@@ -120,7 +120,7 @@ chmod 0700 "$ROOT"
 chmod 0600 /opt/callcenter/.env
 
 cd "$ROOT"
-docker compose -p callcenter-asterisk -f compose.yaml up -d --build
+docker compose -p callcenter-asterisk -f compose.yaml up -d
 
 ready=0
 for attempt in $(seq 1 60); do
