@@ -44,7 +44,11 @@ export async function bootApp(o: { novatel?: boolean; store?: AppStore; extra?: 
     const t = (await login(username))!;
     return (p: string, init: RequestInit = {}) => raw(p, init, t);
   };
-  const hook = (b: unknown, key = HK) => raw("/api/navatel/Voip/Call", { method: "POST", body: JSON.stringify(b), headers: { ApiKey: key } });
+  const hook = (b: unknown, key = HK) => {
+    const eventType = b && typeof b === "object" ? (b as { eventType?: string }).eventType : undefined;
+    const endpoint = eventType === "answer" ? "Answer" : eventType === "hangup" ? "Endcall" : "Call";
+    return raw("/api/navatel/Voip/" + endpoint, { method: "POST", body: JSON.stringify(b), headers: { ApiKey: key } });
+  };
   const done = () => { server.close(); rmSync(dir, { recursive: true, force: true }); };
   return { base, raw, login, addUser, as, hook, store, seen, dir, done };
 }
