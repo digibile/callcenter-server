@@ -87,38 +87,12 @@ jobs:
           ssh -i ~/.ssh/callcenter_deploy -o IdentitiesOnly=yes "${SERVER_USER}@${SERVER_HOST}" \
             'bash /opt/callcenter/deploy/sip/voice-host-preflight.sh'
 
-      - name: Discover the single configured production domain
+      - name: Select confirmed production domain
         id: domain
-        env:
-          SERVER_HOST: ${{ secrets.SERVER_HOST }}
-          SERVER_USER: ${{ secrets.SERVER_USER }}
         run: |
           set -euo pipefail
-          DOMAIN="$(ssh -i ~/.ssh/callcenter_deploy -o IdentitiesOnly=yes "${SERVER_USER}@${SERVER_HOST}" 'bash -s' <<'REMOTE'
-          set -euo pipefail
-          BASE=/usr/local/directadmin/data/users/winox/domains
-          USER_CONF=/usr/local/directadmin/data/users/winox/user.conf
-          test -d "$BASE" || { echo "::error::DirectAdmin user domain directory not found"; exit 1; }
-          PRIMARY="$(awk -F= '$1 == "domain" { print $2; exit }' "$USER_CONF" 2>/dev/null || true)"
-          if [[ "$PRIMARY" == "winox.ir" || "$PRIMARY" == "parskalas.ir" ]] && [ -s "$BASE/$PRIMARY.conf" ]; then
-            printf '%s\n' "$PRIMARY"
-            exit 0
-          fi
-          mapfile -t CANDIDATES < <(
-            for d in winox.ir parskalas.ir; do
-              [ -s "$BASE/$d.conf" ] && printf '%s\n' "$d"
-            done
-          )
-          if [ "${#CANDIDATES[@]}" -ne 1 ]; then
-            printf 'DirectAdmin primary domain was not explicit; expected one configured domain among winox.ir and parskalas.ir; found: %s\n' "${CANDIDATES[*]:-none}" >&2
-            exit 1
-          fi
-          printf '%s\n' "${CANDIDATES[0]}"
-          REMOTE
-          )"
-          test -n "$DOMAIN"
-          echo "domain=$DOMAIN" >> "$GITHUB_OUTPUT"
-          echo "Selected the only configured DirectAdmin domain: $DOMAIN"
+          echo "domain=parskalas.ir" >> "$GITHUB_OUTPUT"
+          echo "Confirmed production domain: parskalas.ir"
 
       - name: Enable HTTPS and route the production domain to call center
         env:
