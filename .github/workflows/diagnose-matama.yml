@@ -1,6 +1,10 @@
 name: Live Matama API diagnostics
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/diagnose-matama.yml"
   workflow_run:
     workflows: ["Deploy callcenter to production domain"]
     types: [completed]
@@ -12,7 +16,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   diagnose:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -33,7 +37,7 @@ jobs:
         run: |
           set -euo pipefail
           install -m 700 -d ~/.ssh
-          printf '%s\n' "$SERVER_SSH_KEY" > ~/.ssh/winox_deploy
+          printf '%s\\n' "$SERVER_SSH_KEY" > ~/.ssh/winox_deploy
           chmod 600 ~/.ssh/winox_deploy
           for attempt in 1 2 3 4 5; do
             if ssh-keyscan -T 8 -H "$SERVER_HOST" >> ~/.ssh/known_hosts 2>/dev/null; then exit 0; fi
@@ -48,7 +52,7 @@ jobs:
           SERVER_USER: ${{ secrets.SERVER_USER }}
         run: |
           set -euo pipefail
-          ssh -i ~/.ssh/winox_deploy -o IdentitiesOnly=yes "${SERVER_USER}@${SERVER_HOST}" 'bash -s' <<'REMOTE'
+          ssh -i ~/.ssh/winox_deploy -o IdentitiesOnly=yes "$SERVER_USER@$SERVER_HOST" 'bash -s' <<'REMOTE'
           set -euo pipefail
           SCRIPT=/opt/callcenter/src/diagnose-matama.mjs
           EXPECTED_BLOB_SHA=dacc3596a147119cfc9993124da1ad8b908d7c66
