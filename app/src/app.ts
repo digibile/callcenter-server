@@ -605,7 +605,7 @@ export function createApp(cfg: AppConfig): { server: Server; store: AppStore; pu
         if (!must("settings.manage")) return;
         const c = storedConn(), envNv = !!cfg.novatel;
         return json(res, 200, {
-          webhook: { baseUrl: "https://parskalas.ir", paths: ["/api/navatel/Voip/Call", "/api/navatel/Voip/Answer", "/api/navatel/Voip/Endcall"], path: "/api/navatel/Voip/Call", source: cfg.webhook?.apiKey ? "env" : "settings", key: cfg.webhook?.apiKey ? null : getWebhookKey() },
+          webhook: { baseUrl: "https://parskalas.ir", paths: ["/api/navatel/Voip/Call", "/api/navatel/Voip/Answer", "/api/navatel/Voip/Endcall"], path: "/api/navatel/Voip/Call", source: cfg.webhook?.apiKey ? "env" : "settings", key: user?.role === "superadmin" ? getWebhookKey() : null },
           novatel: envNv ? { source: "env", configured: true } : { source: c?.token ? "settings" : "none", configured: !!c?.token, baseUrl: c?.baseUrl ?? "https://matama-net.ir", tenant: c?.tenant ?? "matama.sgas.ir", adminPhone: c?.adminPhone ?? "", tokenHint: c?.token ? "••••" + c.token.slice(-4) : null },
         });
       }
