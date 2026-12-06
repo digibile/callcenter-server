@@ -29,7 +29,7 @@ test("upstream HTTP errors expose safe origin and request metadata without respo
     assert.ok(e instanceof NovatelApiError);
     assert.equal(e.status, 404);
     assert.equal(e.origin, "https://matama-net.ir");
-    assert.equal(e.endpoint, "/cdr/api/v1/cdr/canceled/noanswer/cumulative/0");
+    assert.equal(e.endpoint, "/api/v1/cdr/canceled/noanswer/cumulative/0");
     assert.equal(e.contentType, "application/json");
     assert.equal(e.requestId, "req-123");
     assert.equal(e.message.includes(marker), false);
