@@ -1,11 +1,10 @@
 name: Live Matama API diagnostics
 on:
   workflow_dispatch:
-  push:
+  workflow_run:
+    workflows: ["Deploy callcenter to production domain"]
+    types: [completed]
     branches: [main]
-    paths:
-      - "app/src/diagnose-matama.mjs"
-      - ".github/workflows/diagnose-matama.yml"
 permissions:
   contents: read
 concurrency:
@@ -13,6 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   diagnose:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
