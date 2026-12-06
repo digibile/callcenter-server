@@ -123,6 +123,19 @@ body{background:radial-gradient(ellipse at 12% 0%,#e8edff 0,transparent 36%),var
 <p class="muted">فقط MP3 و WAV پذیرفته می‌شود (حداکثر ۱۰ مگابایت). اینکه نواتل کدام قالب را در تماس پخش می‌کند هنوز مشخص نشده است.</p>
 <div class="row"><input id="aF" type="file" accept=".mp3,.wav,audio/mpeg,audio/wav" aria-label="فایل صوتی"><input id="aT" placeholder="عنوان" aria-label="عنوان"><select id="aC" aria-label="دسته"></select><select id="aL" aria-label="زبان فایل"><option value="fa">فارسی</option><option value="en">English</option></select><button id="aUp">بارگذاری</button><span id="aMsg" class="muted"></span></div>
 <div class="sc"><table><thead><tr><th>عنوان</th><th>دسته</th><th>زبان</th><th>نسخه</th><th>حجم</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody id="aud2"></tbody></table></div><p id="noAud" class="muted">هنوز فایلی بارگذاری نشده است.</p><audio id="aud3" controls hidden></audio><input id="aRep" type="file" accept=".mp3,.wav" hidden></section>
+
+<section id="supportDiag"><h2>عیب‌یابی و گزارش پشتیبانی</h2>
+<p class="muted">گزارش امن از وضعیت برنامه و اتصال متاما تهیه می‌شود. هیچ رمز، توکن یا کلید وب‌هوکی در گزارش قرار نمی‌گیرد.</p>
+<div class="row"><button id="sdRun">بررسی وضعیت و تهیه گزارش</button><button id="sdTest" class="alt">آزمایش زنده اتصال نواتل</button><button id="sdCopy" class="alt" disabled>کپی گزارش</button><button id="sdDownload" class="alt" disabled>دانلود فایل گزارش</button><span id="sdMsg" class="muted">هنوز گزارشی تهیه نشده است.</span></div>
+<div class="grid" id="sdStats">
+<div class="stat"><span class="muted">اتصال متاما</span><b id="sdNov">—</b></div>
+<div class="stat"><span class="muted">دریافت وب‌هوک</span><b id="sdHook">—</b></div>
+<div class="stat"><span class="muted">ذخیره‌سازی</span><b id="sdStore">—</b></div>
+<div class="stat"><span class="muted">آخرین رویداد</span><b id="sdLast" style="font-size:14px">—</b></div>
+</div>
+<div class="sc" style="margin-top:12px"><table style="min-width:520px"><thead><tr><th>مورد بررسی</th><th>وضعیت</th><th>توضیح</th></tr></thead><tbody id="sdRows"><tr><td colspan="3">برای شروع، دکمه بررسی وضعیت را بزنید.</td></tr></tbody></table></div>
+<textarea id="sdReport" readonly aria-label="گزارش آماده ارسال به پشتیبانی" style="min-height:220px;margin-top:12px" placeholder="گزارش پس از بررسی اینجا نمایش داده می‌شود."></textarea>
+</section>
 <section><h2>گزارش عملکرد</h2>
 <div class="row"><label class="muted">از <input id="rF" type="date"></label><label class="muted">تا <input id="rT" type="date"></label>
 <select id="rO" aria-label="اپراتور"><option value="">همه اپراتورها</option></select>
@@ -257,7 +270,7 @@ chip($("#stLive"),"زنده: قطع، تلاش مجدد","er");setTimeout(()=>TO
 async function start(){$("#login").hidden=true;
 try{const me=await(await api("/api/me")).json();if(me.user.role==="operator"){location.href="/panel";return}
 PERMS=me.permissions;$("#who").textContent=me.user.displayName+" ("+RL[me.user.role]+")";$("#app").hidden=false;
-const need={"دانش و پاسخ‌های تأییدشده":"kb.view","کتابخانه صوتی":"audio.view","اپراتورهای هوش مصنوعی":"operators.view","شماره‌گیری":"click2dial","کاربران و نقش‌ها":"users.manage","تیم و حضور":"operators.view","گزارش عملکرد":"reports.view","تنظیمات":"settings.view","شبیه‌ساز گفتگوی اپراتور هوشمند":"ai.decide","گزارش فعالیت‌ها":"audit.view"};
+const need={"عیب‌یابی و گزارش پشتیبانی":"settings.view","دانش و پاسخ‌های تأییدشده":"kb.view","کتابخانه صوتی":"audio.view","اپراتورهای هوش مصنوعی":"operators.view","شماره‌گیری":"click2dial","کاربران و نقش‌ها":"users.manage","تیم و حضور":"operators.view","گزارش عملکرد":"reports.view","تنظیمات":"settings.view","شبیه‌ساز گفتگوی اپراتور هوشمند":"ai.decide","گزارش فعالیت‌ها":"audit.view"};
 
 document.querySelectorAll("#app section").forEach(s=>{const h=s.querySelector("h2");if(h&&need[h.textContent]&&!can(need[h.textContent]))s.hidden=true});
 await Promise.all([refresh(),loadOps(),loadKb(),loadAudio(),...(can("users.manage")?[loadUsers()]:[]),...(can("reports.view")?[fillReportOps(),loadReport()]:[]),...(can("settings.view")?[loadSettings()]:[]),...(can("settings.manage")?[loadConn()]:[]),...(can("audit.view")?[loadAudit()]:[]),...(can("ai.decide")?[fillSim()]:[])]);stream()}catch(e){}}
@@ -407,6 +420,64 @@ if(d.tenantConfigured!==undefined)parts.push("tenant: "+(d.tenantConfigured?"ت�
 m.textContent=(j.error==="network"?"خطای شبکه":"خطای پاسخ متاما")+(parts.length?"؛ "+parts.join("؛ "):"")+"؛ جزئیات امن در گزارش فعالیت‌ها ثبت شد."}};
 $("#whCopy").onclick=async()=>{try{await navigator.clipboard.writeText($("#whK").textContent);$("#cnMsg").textContent="کلید کپی شد."}catch(e){$("#cnMsg").textContent="کپی نشد؛ دستی انتخاب و کپی کنید."}};
 $("#whRot").onclick=async()=>{if(!confirm("کلید قبلی فوراً از کار می‌افتد و باید در پنل متاما به‌روزرسانی شود. ادامه می‌دهید؟"))return;const r=await api("/api/connection/webhook-key",{method:"POST"});$("#cnMsg").textContent=r.ok?"کلید جدید ساخته شد؛ آن را در پنل متاما ثبت کنید.":"ناموفق";loadConn()};
+
+let SUPPORT_REPORT="";
+function sdRow(rows,name,status,detail){rows.push({name,status,detail})}
+function sdRenderRows(rows){const tb=$("#sdRows");tb.innerHTML="";for(const x of rows){const tr=document.createElement("tr");cell(tr,x.name);const td=cell(tr,x.status);const c=document.createElement("span");c.className="chip "+(x.status==="سالم"||x.status==="موفق"?"ok":x.status==="نامشخص"?"":"er");c.textContent=x.status;td.textContent="";td.append(c);cell(tr,x.detail);tb.append(tr)}}
+function sdMakeReport(data){const lines=[
+"گزارش عیب‌یابی مرکز تماس",
+"زمان تهیه: "+new Date().toLocaleString("fa-IR"),
+"----------------------------------------",
+...data.rows.map(x=>x.name+": "+x.status+" | "+x.detail),
+"----------------------------------------",
+"نکته امنیتی: هیچ رمز، توکن API یا کلید وب‌هوکی در این گزارش درج نشده است.",
+"وضعیت Asterisk/ARI از داخل API برنامه قابل تأیید قطعی نیست و باید روی میزبان بررسی شود."
+];return lines.join("\n")}
+async function sdRun(testConnection=false){
+ const msg=$("#sdMsg");msg.textContent="در حال بررسی…";$("#sdRun").disabled=true;$("#sdTest").disabled=true;
+ const rows=[],data={rows};let status=null,conn=null,test=null,audit=null;
+ try{
+  const sr=await api("/api/status");if(sr.ok)status=await sr.json();else sdRow(rows,"وضعیت برنامه","خطا","HTTP "+sr.status);
+ }catch(e){sdRow(rows,"وضعیت برنامه","خطا",e.message||"دریافت نشد")}
+ if(status){
+  sdRow(rows,"سرویس برنامه","سالم","API وضعیت پاسخ‌گو است.");
+  sdRow(rows,"اتصال API متاما",status.novatelConfigured?"تنظیم شده":"تنظیم نشده",status.novatelConfigured?"کلاینت اتصال در برنامه در دسترس است؛ موفقیت درخواست واقعی باید جداگانه تست شود.":"برنامه کلاینت نواتل فعال ندارد یا تنظیمات اتصال کامل نیست.");
+  sdRow(rows,"ارسال/دریافت تماس",status.webhookEvents>0?"دارای رویداد":"بدون رویداد",String(status.webhookEvents||0)+" رویداد ثبت‌شده");
+  sdRow(rows,"ذخیره‌سازی",status.storage==="sqlite"?"سالم":"هشدار",status.storage==="sqlite"?"SQLite پایدار":"حافظه موقت؛ داده‌ها با راه‌اندازی مجدد پاک می‌شوند.");
+  sdRow(rows,"آخرین وب‌هوک",status.lastEventAt?"ثبت شده":"دریافت نشده",status.lastEventAt?new Date(status.lastEventAt).toLocaleString("fa-IR"):"هنوز رویدادی دریافت نشده است.");
+  $("#sdNov").textContent=status.novatelConfigured?"تنظیم شده":"تنظیم نشده";
+  $("#sdHook").textContent=(status.webhookEvents||0).toLocaleString("fa-IR");
+  $("#sdStore").textContent=status.storage==="sqlite"?"SQLite":"حافظه";
+  $("#sdLast").textContent=status.lastEventAt?new Date(status.lastEventAt).toLocaleString("fa-IR"):"—";
+ }
+ try{
+  const cr=await api("/api/connection");if(cr.ok){conn=await cr.json();const n=conn.novatel||{};
+   sdRow(rows,"منبع تنظیمات نواتل",n.source==="env"?"متغیر محیطی":n.source==="settings"?"تنظیمات ذخیره‌شده پنل":"هیچ‌کدام","مقدار محرمانه نمایش داده نمی‌شود.");
+   sdRow(rows,"توکن API نواتل",n.configured?"موجود":"ناموجود",n.configured?"توکن ثبت شده است؛ مقدار آن مخفی نگه داشته شد.":"توکن در منبع فعال پیدا نشد.");
+   sdRow(rows,"tenant",n.tenant?"تعریف شده":"تعریف نشده",n.tenant?"tenant ثبت شده است.":"tenant خالی است.");
+   sdRow(rows,"شماره ادمین",n.adminPhone?"تعریف شده":"تعریف نشده",n.adminPhone?"شماره ثبت شده است.":"شماره ادمین تنظیم نشده است.");
+   sdRow(rows,"نشانی API",n.baseUrl?"تعریف شده":"نامشخص",n.baseUrl||"نشانی API در دسترس نیست.");
+  }else sdRow(rows,"جزئیات تنظیمات اتصال","محدود","دسترسی settings.manage لازم است (HTTP "+cr.status+").");
+ }catch(e){sdRow(rows,"جزئیات تنظیمات اتصال","نامشخص",e.message||"دریافت نشد")}
+ if(testConnection){
+  try{const tr=await api("/api/connection/test",{method:"POST"});test=await tr.json();
+   if(tr.status===503)sdRow(rows,"آزمایش زنده نواتل","انجام نشد","اتصال در برنامه پیکربندی نشده است.");
+   else if(test.ok)sdRow(rows,"آزمایش زنده نواتل","موفق","درخواست CDR به متاما پاسخ موفق داد.");
+   else {const d=test.diagnostic||{};sdRow(rows,"آزمایش زنده نواتل","ناموفق",["HTTP "+(d.status||"—"),d.origin||"",d.endpoint||"",d.requestId?"شناسه پیگیری: "+d.requestId:"",d.errorMessage||test.error||""].filter(Boolean).join(" | "));}
+  }catch(e){sdRow(rows,"آزمایش زنده نواتل","خطا",e.message||"درخواست انجام نشد")}
+ }
+ try{const ar=await api("/api/audit");if(ar.ok){const j=await ar.json();audit=(j.audit||[]).filter(x=>/webhook\.|matama\.connection|connection\./.test(x.action)).slice(-12);sdRow(rows,"رویدادهای اخیر اتصال","دریافت شد",audit.length+" رویداد مرتبط؛ جزئیات حساس حذف شده است.");}else sdRow(rows,"گزارش رویدادها","محدود","دسترسی audit.view لازم است.");}catch(e){sdRow(rows,"گزارش رویدادها","نامشخص","قابل دریافت نیست.")}
+ sdRow(rows,"Asterisk و ARI","نیازمند بررسی میزبان","این نسخه API سلامت کانتینر Asterisk را گزارش نمی‌کند؛ وضعیت آن نباید حدس زده شود.");
+ data.createdAt=new Date().toISOString();data.rows=rows;data.audit=(audit||[]).map(x=>({at:x.at,action:x.action}));
+ SUPPORT_REPORT=sdMakeReport(data);$("#sdReport").value=SUPPORT_REPORT;$("#sdCopy").disabled=false;$("#sdDownload").disabled=false;
+ sdRenderRows(rows);msg.textContent="گزارش آماده شد؛ اطلاعات محرمانه حذف شده‌اند.";
+ $("#sdRun").disabled=false;$("#sdTest").disabled=false;
+}
+$("#sdRun").onclick=()=>sdRun(false);
+$("#sdTest").onclick=()=>sdRun(true);
+$("#sdCopy").onclick=async()=>{if(!SUPPORT_REPORT)return;try{await navigator.clipboard.writeText(SUPPORT_REPORT);$("#sdMsg").textContent="گزارش کپی شد."}catch{$("#sdReport").focus();$("#sdReport").select();$("#sdMsg").textContent="کپی خودکار ممکن نشد؛ متن گزارش انتخاب شد."}};
+$("#sdDownload").onclick=()=>{if(!SUPPORT_REPORT)return;const blob=new Blob(["\uFEFF",SUPPORT_REPORT],{type:"text/plain;charset=utf-8"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="callcenter-support-report-"+new Date().toISOString().slice(0,10)+".txt";a.click();URL.revokeObjectURL(url)};
+
 setInterval(()=>{if(TOKEN&&!document.hidden&&!$("#app").hidden)refresh().catch(()=>{})},15000); // fallback if a proxy buffers the live stream
 if(TOKEN)start();else{$("#login").hidden=false;refreshCaptcha()}
 </script>
