@@ -1,0 +1,93 @@
+name: Diagnose isolated Asterisk container
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/diagnose-asterisk-container.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: callcenter-asterisk-diagnostics
+  cancel-in-progress: false
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check deployment secrets
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+          SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$SERVER_HOST"
+          test -n "$SERVER_USER"
+          test -n "$SERVER_SSH_KEY"
+
+      - name: Configure SSH
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SERVER_SSH_KEY" > ~/.ssh/asterisk_diag
+          chmod 600 ~/.ssh/asterisk_diag
+          for attempt in 1 2 3 4 5; do
+            if ssh-keyscan -T 8 -H "$SERVER_HOST" >> ~/.ssh/known_hosts 2>/dev/null; then exit 0; fi
+            sleep 8
+          done
+          exit 1
+
+      - name: Read-only Asterisk container diagnostics
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+        run: |
+          set -euo pipefail
+          ssh -i ~/.ssh/asterisk_diag -o IdentitiesOnly=yes -o ConnectTimeout=15 "${SERVER_USER}@${SERVER_HOST}" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          echo "===== CONTAINER ====="
+          docker ps -a --filter name=callcenter-asterisk --format 'status={{.Status}} image={{.Image}}'
+          docker inspect --format 'health={{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}} running={{.State.Running}}' callcenter-asterisk 2>/dev/null || true
+          echo "===== MODULE STATUS ====="
+          for module in chan_websocket res_http_websocket res_ari res_ari_channels res_ari_bridges chan_pjsip res_pjsip res_srtp; do
+            echo "--- $module ---"
+            docker exec callcenter-asterisk asterisk -rx "module show like $module" 2>&1 || true
+          done
+          echo "===== HTTP / ARI ====="
+          ss -H -ltnp 2>/dev/null | grep -E '127\.0\.0\.1:8088|:8080' || true
+          if [ -s /opt/callcenter/.env ]; then
+            NETRC="$(mktemp)"
+            chmod 600 "$NETRC"
+            python3 - "$NETRC" /opt/callcenter/.env <<'PY'
+          from pathlib import Path
+          import sys
+          v={}
+          for line in Path(sys.argv[2]).read_text().splitlines():
+              if line and not line.lstrip().startswith("#") and "=" in line:
+                  k,x=line.split("=",1); v[k.strip()]=x.strip()
+          u=v.get("ASTERISK_ARI_USERNAME",""); p=v.get("ASTERISK_ARI_PASSWORD","")
+          if u and p and not any(c.isspace() or c in '"' for c in u+p):
+              Path(sys.argv[1]).write_text(f"machine 127.0.0.1 login {u} password {p}\n")
+          PY
+            if [ -s "$NETRC" ]; then
+              code="$(curl --connect-timeout 2 --max-time 5 -sS -o /tmp/ari-diag.json -w '%{http_code}' --netrc-file "$NETRC" http://127.0.0.1:8088/ari/asterisk/info || true)"
+              echo "ari_http_status=$code"
+              if [ "$code" = 200 ]; then python3 -c 'import json; d=json.load(open("/tmp/ari-diag.json")); print("ari_version="+d.get("system",{}).get("version","unknown"))'; fi
+            fi
+            rm -f "$NETRC" /tmp/ari-diag.json
+          fi
+          echo "===== ASTERISK LOG TAIL ====="
+          docker logs --tail 140 callcenter-asterisk 2>&1 | sed -E 's/(password|secret|token)=([^ ,;]+)/\1=[redacted]/Ig' || true
+          echo "===== APPLICATION HEALTH ====="
+          systemctl is-active callcenter || true
+          curl --connect-timeout 2 --max-time 5 -fsS http://127.0.0.1:8080/healthz || true
+          echo
+          REMOTE
