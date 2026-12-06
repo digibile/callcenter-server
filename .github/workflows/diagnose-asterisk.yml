@@ -81,3 +81,46 @@ jobs:
           grep -nE 'acme-challenge|proxy_pass|server_name' /usr/local/directadmin/data/users/winox/domains/parskalas.ir.cust_nginx /etc/nginx/conf.d/parskalas.ir.conf 2>/dev/null | head -60
           echo "===== END DIAGNOSTICS ====="
           REMOTE
+
+      - name: Check CPU compatibility, mount permissions and public ACME reachability
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+        run: |
+          set -euo pipefail
+          ssh -i ~/.ssh/diagnose -o IdentitiesOnly=yes "${SERVER_USER}@${SERVER_HOST}" 'bash -s' <<'REMOTE'
+          echo "===== HOST CPU ====="
+          lscpu | grep -E 'Model name|Architecture|CPU op-mode|Flags' | head -4
+          echo "===== ASTERISK BINARY CPU TEST ====="
+          docker run --rm --user 10001:10001 --entrypoint /usr/sbin/asterisk callcenter-asterisk:22.12.0 -V
+          echo "===== CONTAINER MOUNT PERMISSIONS TEST ====="
+          docker run --rm --user 10001:10001 \
+            -v /opt/callcenter-asterisk/config:/etc/asterisk:ro \
+            -v /opt/callcenter-asterisk/data:/var/lib/asterisk \
+            -v /opt/callcenter-asterisk/run:/run/asterisk \
+            --entrypoint /bin/bash callcenter-asterisk:22.12.0 -lc '
+              id
+              test -r /etc/asterisk/asterisk.conf; echo "config_read=$?"
+              test -w /var/lib/asterisk; echo "data_write=$?"
+              test -w /run/asterisk; echo "run_write=$?"
+            '
+          REMOTE
+          PROBE="callcenter-external-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          ssh -i ~/.ssh/diagnose -o IdentitiesOnly=yes "${SERVER_USER}@${SERVER_HOST}" "PROBE='$PROBE' bash -s" <<'REMOTE'
+          set -e
+          DOCROOT=/home/winox/domains/parskalas.ir/public_html
+          mkdir -p "$DOCROOT/.well-known/acme-challenge"
+          printf '%s' "$PROBE" > "$DOCROOT/.well-known/acme-challenge/$PROBE"
+          REMOTE
+          for host in parskalas.ir www.parskalas.ir; do
+            RESPONSE="$(curl -4 -fsS --max-time 12 "http://$host/.well-known/acme-challenge/$PROBE" 2>/dev/null || true)"
+            if [ "$RESPONSE" = "$PROBE" ]; then
+              echo "EXTERNAL_ACME_$host=PASS"
+            else
+              echo "EXTERNAL_ACME_$host=FAIL response=$(printf '%s' "$RESPONSE" | head -c 100)"
+              curl -4 -sS -D - -o /dev/null --max-time 12 "http://$host/.well-known/acme-challenge/$PROBE" 2>&1 | head -15 || true
+            fi
+          done
+          ssh -i ~/.ssh/diagnose -o IdentitiesOnly=yes "${SERVER_USER}@${SERVER_HOST}" "PROBE='$PROBE' bash -s" <<'REMOTE'
+          rm -f "/home/winox/domains/parskalas.ir/public_html/.well-known/acme-challenge/$PROBE"
+          REMOTE
