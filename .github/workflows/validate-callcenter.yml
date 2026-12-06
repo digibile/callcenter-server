@@ -21,7 +21,7 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -87,8 +87,37 @@ jobs:
           node --check app.cjs
           echo "Runtime entry point syntax check passed."
 
+      - name: Build isolated Asterisk 22 LTS image and verify modules
+        run: |
+          set -euo pipefail
+          docker build --pull --build-arg ASTERISK_VERSION=22.12.0 \
+            -t callcenter-asterisk:ci app/deploy/asterisk
+          docker run --rm --entrypoint /bin/bash callcenter-asterisk:ci -lc '
+            set -e
+            /usr/sbin/asterisk -V
+            for module in chan_websocket res_http_websocket res_ari res_ari_channels res_ari_bridges chan_pjsip res_pjsip res_srtp; do
+              test -s "/usr/lib/asterisk/modules/$module.so"
+            done
+          '
+
       - name: Validate installer shell syntax
-        run: bash -n app/install.sh
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n app/install.sh
+          bash -n app/deploy/asterisk/install-container.sh
+          docker compose -f app/deploy/asterisk/compose.yaml config --quiet
+          grep -Fq 'USER 10001:10001' app/deploy/asterisk/Dockerfile
+          grep -Fq 'user: "10001:10001"' app/deploy/asterisk/compose.yaml
+          grep -Fq '"ASTERISK_AI_ENABLED": "0"' app/deploy/asterisk/install-container.sh
+          grep -Fq '"ASTERISK_INBOUND_ROUTE_CONFIRMED": "0"' app/deploy/asterisk/install-container.sh
+          grep -Fq '127.0.0.1:8088/ari' app/deploy/asterisk/install-container.sh
+          grep -Fq 'AI_ANSWERING=disabled' app/deploy/asterisk/install-container.sh
+          if grep -Eq 'ufw[[:space:]]|iptables[[:space:]]|nft[[:space:]]+add[[:space:]]+rule' app/deploy/asterisk/install-container.sh; then
+            echo "Asterisk installer must not modify firewall rules" >&2
+            exit 1
+          fi
+          echo "Asterisk container installer shell, Compose and fail-closed checks passed."
 
       - name: Validate Asterisk installer safety and shell syntax
         shell: bash

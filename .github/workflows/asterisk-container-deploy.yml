@@ -1,0 +1,102 @@
+name: Deploy isolated Asterisk media service
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "app/deploy/asterisk/**"
+      - ".github/workflows/asterisk-container-deploy.yml"
+  push:
+    branches: [main]
+    paths:
+      - "app/deploy/asterisk/**"
+      - ".github/workflows/asterisk-container-deploy.yml"
+
+permissions:
+  contents: read
+
+# Serialize with the existing callcenter app deploy because both may update /opt/callcenter/.env.
+concurrency:
+  group: callcenter-production
+  cancel-in-progress: false
+
+jobs:
+  validate-image:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Build Asterisk image and verify required modules
+        run: |
+          set -euo pipefail
+          docker build --pull --build-arg ASTERISK_VERSION=22.12.0 \
+            -t callcenter-asterisk:ci app/deploy/asterisk
+          docker run --rm --entrypoint /bin/bash callcenter-asterisk:ci -lc '
+            set -e
+            /usr/sbin/asterisk -V
+            for module in chan_websocket res_http_websocket res_ari res_ari_channels res_ari_bridges chan_pjsip res_pjsip res_srtp; do
+              test -s "/usr/lib/asterisk/modules/$module.so"
+            done
+          '
+
+  install:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check deployment secrets
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+          SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$SERVER_HOST" || { echo "::error::Missing SERVER_HOST secret"; exit 1; }
+          test -n "$SERVER_USER" || { echo "::error::Missing SERVER_USER secret"; exit 1; }
+          test -n "$SERVER_SSH_KEY" || { echo "::error::Missing SERVER_SSH_KEY secret"; exit 1; }
+
+      - name: Configure SSH
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SERVER_SSH_KEY" > ~/.ssh/asterisk_deploy
+          chmod 600 ~/.ssh/asterisk_deploy
+          for attempt in 1 2 3 4 5; do
+            if ssh-keyscan -T 8 -H "$SERVER_HOST" >> ~/.ssh/known_hosts 2>/dev/null; then exit 0; fi
+            sleep 8
+          done
+          echo "::error::Could not verify the deployment host SSH key"
+          exit 1
+
+      - name: Upload Asterisk container package
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3 4 5; do
+            if rsync -az --delete -e "ssh -i ~/.ssh/asterisk_deploy -o IdentitiesOnly=yes -o ConnectTimeout=12 -o ServerAliveInterval=10 -o ServerAliveCountMax=2" \
+              app/deploy/asterisk/ "${SERVER_USER}@${SERVER_HOST}:/tmp/callcenter-asterisk-deploy/"; then
+              exit 0
+            fi
+            echo "Asterisk package upload failed (attempt $attempt/5); retrying..."
+            sleep 12
+          done
+          echo "::error::Asterisk package upload failed"
+          exit 1
+
+      - name: Build, install and verify isolated Asterisk
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+        run: |
+          set -euo pipefail
+          ssh -i ~/.ssh/asterisk_deploy -o IdentitiesOnly=yes -o ConnectTimeout=15 \
+            "${SERVER_USER}@${SERVER_HOST}" \
+            'set -euo pipefail; test "$(id -u)" -eq 0; chmod 0755 /tmp/callcenter-asterisk-deploy/install-container.sh; /tmp/callcenter-asterisk-deploy/install-container.sh; systemctl is-active --quiet callcenter; curl --connect-timeout 2 --max-time 5 -fsS http://127.0.0.1:8080/healthz'
