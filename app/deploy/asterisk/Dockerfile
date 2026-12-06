@@ -25,6 +25,7 @@ RUN set -eux; \
     cd "asterisk-${ASTERISK_VERSION}"; \
     ./configure --prefix=/usr --sysconfdir=/etc --localstatedir=/var --libdir=/usr/lib \
       --with-pjproject-bundled --with-jansson-bundled --with-srtp; \
+    make menuselect; \
     menuselect/menuselect \
       --enable chan_websocket \
       --enable res_http_websocket \
