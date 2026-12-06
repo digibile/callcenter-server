@@ -17,6 +17,8 @@ install -m 0644 "$SRC/Dockerfile" "$ROOT/Dockerfile"
 install -m 0644 "$SRC/compose.yaml" "$ROOT/compose.yaml"
 [ -s "$SRC/configure-novatel-sip.sh" ] || fail "Novatel SIP configurator is missing."
 install -m 0750 "$SRC/configure-novatel-sip.sh" "$ROOT/configure-novatel-sip.sh"
+[ -s "$SRC/set-novatel-sip-credentials.py" ] || fail "Novatel SIP credential helper is missing."
+install -m 0750 "$SRC/set-novatel-sip-credentials.py" "$ROOT/set-novatel-sip-credentials.py"
 
 # Never overwrite an existing operator-managed configuration file.
 for name in asterisk.conf modules.conf http.conf pjsip.conf extensions.conf rtp.conf logger.conf; do
