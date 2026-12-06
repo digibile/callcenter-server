@@ -124,3 +124,30 @@ jobs:
           ssh -i ~/.ssh/diagnose -o IdentitiesOnly=yes "${SERVER_USER}@${SERVER_HOST}" "PROBE='$PROBE' bash -s" <<'REMOTE'
           rm -f "/home/winox/domains/parskalas.ir/public_html/.well-known/acme-challenge/$PROBE"
           REMOTE
+
+      - name: Capture Asterisk startup failure details
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+        run: |
+          set -euo pipefail
+          ssh -i ~/.ssh/diagnose -o IdentitiesOnly=yes "${SERVER_USER}@${SERVER_HOST}" 'bash -s' <<'REMOTE'
+          set +e
+          echo "===== ASTERISK FILE LOGS ====="
+          find /opt/callcenter-asterisk/log -maxdepth 2 -type f -printf '%p %s bytes\n' 2>/dev/null
+          find /opt/callcenter-asterisk/log -maxdepth 2 -type f -exec sh -c 'echo "--- $1"; tail -100 "$1"' _ {} \; 2>/dev/null
+          echo "===== FOREGROUND STARTUP TEST ====="
+          timeout 12s docker run --rm --network host --user 10001:10001 \
+            --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+            -v /opt/callcenter-asterisk/config:/etc/asterisk:ro \
+            -v /opt/callcenter-asterisk/data:/var/lib/asterisk \
+            -v /opt/callcenter-asterisk/log:/var/log/asterisk \
+            -v /opt/callcenter-asterisk/spool:/var/spool/asterisk \
+            -v /opt/callcenter-asterisk/run:/run/asterisk \
+            --tmpfs /tmp:rw,noexec,nosuid,size=64m \
+            --entrypoint /usr/sbin/asterisk callcenter-asterisk:22.12.0 -f -C /etc/asterisk/asterisk.conf
+          echo "FOREGROUND_STARTUP_EXIT=$?"
+          echo "===== HOST KERNEL CPU FLAGS ====="
+          grep -m1 '^flags' /proc/cpuinfo
+          echo "===== END STARTUP TEST ====="
+          REMOTE
