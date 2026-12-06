@@ -58,6 +58,9 @@ jobs:
           test -n "$SERVER_USER" || { echo "::error::Missing SERVER_USER secret"; exit 1; }
           test -n "$SERVER_SSH_KEY" || { echo "::error::Missing SERVER_SSH_KEY secret"; exit 1; }
 
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Configure SSH
         env:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
