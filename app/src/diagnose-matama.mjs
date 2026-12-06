@@ -9,6 +9,7 @@ const configuredBaseUrl = process.env.NOVATEL_API_BASE_URL || saved?.baseUrl || 
 const baseUrl = String(configuredBaseUrl).replace(/\/+$/, "").toLowerCase() === "https://parskalas.ir"
   ? "https://matama-net.ir"
   : String(configuredBaseUrl).replace(/\/+$/, "");
+const tokenSource = process.env.NOVATEL_API_TOKEN ? "environment" : saved?.token ? "dashboard-settings" : "missing";
 const token = process.env.NOVATEL_API_TOKEN || saved?.token || "";
 const configuredTenant = process.env.NOVATEL_TENANT || saved?.tenant || "";
 const tenant = !configuredTenant || configuredTenant === "982153467" ? "matama.sgas.ir" : configuredTenant;
@@ -146,6 +147,6 @@ if (tokenParts.length === 3) {
   }
 }
 insertAudit.run(new Date().toISOString(), "matama.diagnostic.token", JSON.stringify({ by: "system:live-diagnostic", ...jwtInfo }));
-console.log(JSON.stringify({ tokenDiagnostics: jwtInfo }));
+console.log(JSON.stringify({ tokenDiagnostics: { ...jwtInfo, source: tokenSource, configured: Boolean(token), rawAuthorizationHeader: true, bearerPrefixUsed: false } }));
 db.close();
 console.log(JSON.stringify({ summary: "completed", probes: results.length, passed: results.filter(x => x.ok).length, failed: results.filter(x => !x.ok).length, dateRange: filter }));
