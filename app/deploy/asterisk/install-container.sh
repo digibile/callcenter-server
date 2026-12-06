@@ -15,7 +15,6 @@ docker compose version >/dev/null 2>&1 || fail "Docker Compose v2 is required."
 mkdir -p "$ROOT"/{config,data,log,spool,run}
 install -m 0644 "$SRC/Dockerfile" "$ROOT/Dockerfile"
 install -m 0644 "$SRC/compose.yaml" "$ROOT/compose.yaml"
-install -m 0755 "$SRC/docker-entrypoint.sh" "$ROOT/docker-entrypoint.sh"
 
 # Never overwrite an existing operator-managed configuration file.
 for name in asterisk.conf modules.conf http.conf pjsip.conf extensions.conf rtp.conf logger.conf; do
