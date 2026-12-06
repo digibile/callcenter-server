@@ -1,5 +1,6 @@
 name: Live Matama API diagnostics
 on:
+  workflow_dispatch:
   push:
     branches: [main]
     paths:
