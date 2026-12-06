@@ -16,11 +16,11 @@ function fake(responses: Array<Response | Error>) {
 const mkClient = (f: typeof fetch) => new NovatelClient({ baseUrl: "https://matama-net.ir/", token: "TKN", tenant: "t1", fetchImpl: f, maxRetries: 2 });
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status });
 
-test("cdrLogs uses documented path and JWT Bearer authorization", async () => {
+test("cdrLogs uses documented path and raw Authorization token", async () => {
   const { calls, f } = fake([json({ ok: 1 })]);
   await mkClient(f).cdrLogs({ from_date: "2024-06-10 00:00:00", to_date: "2024-06-11 00:00:00" }, 0);
   assert.equal(calls[0].url, "https://matama-net.ir/cdr/api/v2/cdr/cdrLogs/t1/0");
-  assert.equal((calls[0].init.headers as Record<string, string>).Authorization, "Bearer TKN");
+  assert.equal((calls[0].init.headers as Record<string, string>).Authorization, "TKN");
 });
 test("upstream HTTP errors expose safe origin and request metadata without response body", async () => {
   const marker = "PRIVATE_CALLER_DATA";
@@ -29,7 +29,7 @@ test("upstream HTTP errors expose safe origin and request metadata without respo
     assert.ok(e instanceof NovatelApiError);
     assert.equal(e.status, 404);
     assert.equal(e.origin, "https://matama-net.ir");
-    assert.equal(e.endpoint, "/api/v1/cdr/canceled/noanswer/cumulative/0");
+    assert.equal(e.endpoint, "/cdr/api/v1/cdr/canceled/noanswer/cumulative/0");
     assert.equal(e.contentType, "application/json");
     assert.equal(e.requestId, "req-123");
     assert.equal(e.message.includes(marker), false);
@@ -37,10 +37,10 @@ test("upstream HTTP errors expose safe origin and request metadata without respo
   });
 });
 
-test("missed calls path has no /cdr prefix before api", async () => {
+test("missed calls path includes the documented /cdr prefix", async () => {
   const { calls, f } = fake([json({ TotalCount: [], Data: [] })]);
   await mkClient(f).missedCalls({ from_date: "a", to_date: "b" }, 20);
-  assert.equal(calls[0].url, "https://matama-net.ir/api/v1/cdr/canceled/noanswer/cumulative/20");
+  assert.equal(calls[0].url, "https://matama-net.ir/cdr/api/v1/cdr/canceled/noanswer/cumulative/20");
 });
 test("click2dial body", async () => {
   const { calls, f } = fake([new Response("ok")]);
