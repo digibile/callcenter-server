@@ -96,8 +96,9 @@ test("connection settings: admin only, token never returned, validation, rotate 
     assert.ok(!JSON.stringify(c1).includes("SECRET-TOKEN"), "the token is never sent back");
     assert.equal((await put({ tenant: "t2" })).status, 200); // omitting the token keeps the saved one
     assert.equal((await (await a.raw("/api/connection", {}, t)).json()).novatel.tokenHint, "••••1234");
-    assert.deepEqual(await (await a.raw("/api/connection/test", { method: "POST" }, t)).json(), { ok: true });
+    assert.deepEqual(await (await a.raw("/api/connection/test", { method: "POST" }, t)).json(), { ok: true, checks: { cdrLogs: true, cdrFullLogs: true } });
     assert.ok(calls.some((u) => u.startsWith("https://novatel.test/cdr/api/v2/cdr/cdrLogs/t2/0")));
+    assert.ok(calls.some((u) => u.startsWith("https://novatel.test/cdr/api/v2/cdr/cdrFullLogs/t2/0")));
     assert.equal((await a.raw("/api/missed", {}, t)).status, 200); // saved connection is live without a restart
     assert.equal((await (await a.raw("/api/status", {}, t)).json()).clickToDialConfigured, true);
     const k0 = c0.webhook.key, k1 = (await (await a.raw("/api/connection/webhook-key", { method: "POST" }, t)).json()).key;
