@@ -16,7 +16,6 @@ on:
 permissions:
   contents: read
 
-# Serialize with the existing callcenter app deploy because both may update /opt/callcenter/.env.
 concurrency:
   group: callcenter-production
   cancel-in-progress: false
@@ -32,9 +31,8 @@ jobs:
       - name: Build Asterisk image and verify required modules
         run: |
           set -euo pipefail
-          docker build --pull --build-arg ASTERISK_VERSION=22.12.0 \
-            -t callcenter-asterisk:ci app/deploy/asterisk
-          docker run --rm --entrypoint /bin/bash callcenter-asterisk:ci -lc '
+          docker build --pull --build-arg ASTERISK_VERSION=22.12.0 -t callcenter-asterisk:22.12.0 app/deploy/asterisk
+          docker run --rm --entrypoint /bin/bash callcenter-asterisk:22.12.0 -lc '
             set -e
             /usr/sbin/asterisk -V
             for module in chan_websocket res_http_websocket res_ari res_ari_channels res_ari_bridges chan_pjsip res_pjsip res_srtp; do
@@ -61,6 +59,15 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Build Asterisk image on GitHub runner
+        run: |
+          set -euo pipefail
+          docker build --pull --build-arg ASTERISK_VERSION=22.12.0 -t callcenter-asterisk:22.12.0 app/deploy/asterisk
+          docker image inspect callcenter-asterisk:22.12.0 --format 'IMAGE={{.Id}} ARCH={{.Architecture}} OS={{.Os}}'
+          docker save callcenter-asterisk:22.12.0 | gzip -1 > /tmp/callcenter-asterisk-image.tar.gz
+          test -s /tmp/callcenter-asterisk-image.tar.gz
+          du -h /tmp/callcenter-asterisk-image.tar.gz
+
       - name: Configure SSH
         env:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
@@ -77,34 +84,18 @@ jobs:
           echo "::error::Could not verify the deployment host SSH key"
           exit 1
 
-      - name: Preflight Canonical Ubuntu image registry on production host
+      - name: Upload Asterisk package and prebuilt image
         env:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
           SERVER_USER: ${{ secrets.SERVER_USER }}
         run: |
           set -euo pipefail
-          ssh -i ~/.ssh/asterisk_deploy -o IdentitiesOnly=yes -o ConnectTimeout=12 \
-            "${SERVER_USER}@${SERVER_HOST}" \
-            'set -euo pipefail; docker pull public.ecr.aws/ubuntu/ubuntu:22.04; docker image inspect public.ecr.aws/ubuntu/ubuntu:22.04 --format "BASE_IMAGE_ARCH={{.Architecture}} BASE_IMAGE_OS={{.Os}}"'
+          rsync -az --delete -e "ssh -i ~/.ssh/asterisk_deploy -o IdentitiesOnly=yes -o ConnectTimeout=15" \
+            app/deploy/asterisk/ "${SERVER_USER}@${SERVER_HOST}:/tmp/callcenter-asterisk-deploy/"
+          rsync -az -e "ssh -i ~/.ssh/asterisk_deploy -o IdentitiesOnly=yes -o ConnectTimeout=15" \
+            /tmp/callcenter-asterisk-image.tar.gz "${SERVER_USER}@${SERVER_HOST}:/tmp/callcenter-asterisk-image.tar.gz"
 
-      - name: Upload Asterisk container package
-        env:
-          SERVER_HOST: ${{ secrets.SERVER_HOST }}
-          SERVER_USER: ${{ secrets.SERVER_USER }}
-        run: |
-          set -euo pipefail
-          for attempt in 1 2 3 4 5; do
-            if rsync -az --delete -e "ssh -i ~/.ssh/asterisk_deploy -o IdentitiesOnly=yes -o ConnectTimeout=12 -o ServerAliveInterval=10 -o ServerAliveCountMax=2" \
-              app/deploy/asterisk/ "${SERVER_USER}@${SERVER_HOST}:/tmp/callcenter-asterisk-deploy/"; then
-              exit 0
-            fi
-            echo "Asterisk package upload failed (attempt $attempt/5); retrying..."
-            sleep 12
-          done
-          echo "::error::Asterisk package upload failed"
-          exit 1
-
-      - name: Build, install and verify isolated Asterisk
+      - name: Load image, install and verify isolated Asterisk
         env:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
           SERVER_USER: ${{ secrets.SERVER_USER }}
@@ -112,4 +103,4 @@ jobs:
           set -euo pipefail
           ssh -i ~/.ssh/asterisk_deploy -o IdentitiesOnly=yes -o ConnectTimeout=15 \
             "${SERVER_USER}@${SERVER_HOST}" \
-            'set -euo pipefail; test "$(id -u)" -eq 0; chmod 0755 /tmp/callcenter-asterisk-deploy/install-container.sh; /tmp/callcenter-asterisk-deploy/install-container.sh; systemctl is-active --quiet callcenter; curl --connect-timeout 2 --max-time 5 -fsS http://127.0.0.1:8080/healthz'
+            'set -euo pipefail; test "$(id -u)" -eq 0; gzip -dc /tmp/callcenter-asterisk-image.tar.gz | docker load; rm -f /tmp/callcenter-asterisk-image.tar.gz; chmod 0755 /tmp/callcenter-asterisk-deploy/install-container.sh; /tmp/callcenter-asterisk-deploy/install-container.sh; systemctl is-active --quiet callcenter; curl --connect-timeout 2 --max-time 5 -fsS http://127.0.0.1:8080/healthz'
