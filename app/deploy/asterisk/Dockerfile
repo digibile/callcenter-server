@@ -4,7 +4,7 @@ ARG ASTERISK_VERSION=22.12.0
 ENV DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential ca-certificates curl wget pkg-config gosu autoconf automake libtool libtool-bin bison flex \\
+    build-essential ca-certificates curl wget pkg-config gosu autoconf automake libtool libtool-bin bison flex \
     libedit-dev libjansson-dev libxml2-dev libsqlite3-dev uuid-dev libssl-dev \
     libncurses5-dev libnewt-dev libcurl4-openssl-dev libspeexdsp-dev \
     libogg-dev libvorbis-dev libopus-dev libasound2-dev libsrtp2-dev \
