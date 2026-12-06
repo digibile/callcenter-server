@@ -15,6 +15,8 @@ docker compose version >/dev/null 2>&1 || fail "Docker Compose v2 is required."
 mkdir -p "$ROOT"/{config,data/cache,log,spool,run}
 install -m 0644 "$SRC/Dockerfile" "$ROOT/Dockerfile"
 install -m 0644 "$SRC/compose.yaml" "$ROOT/compose.yaml"
+[ -s "$SRC/configure-novatel-sip.sh" ] || fail "Novatel SIP configurator is missing."
+install -m 0750 "$SRC/configure-novatel-sip.sh" "$ROOT/configure-novatel-sip.sh"
 
 # Never overwrite an existing operator-managed configuration file.
 for name in asterisk.conf modules.conf http.conf pjsip.conf extensions.conf rtp.conf logger.conf; do
@@ -107,6 +109,11 @@ os.chown(ari_path, 0, 10001)
 print("ARI credentials provisioned in protected server files; live AI gates remain disabled.")
 PY
 
+# Configure only an explicitly enabled Novatel outbound registration. The
+# script validates credentials, writes a root-owned PJSIP profile, and never
+# opens firewall ports or adds an inbound DID route.
+"$ROOT/configure-novatel-sip.sh"
+
 # The container runs with this fixed unprivileged UID/GID. No host Asterisk
 # package, /etc/asterisk file, SIP port, firewall rule, or public route is changed.
 chown -R root:10001 "$ROOT/config"
@@ -126,6 +133,8 @@ docker image inspect callcenter-asterisk:22.12.0 >/dev/null 2>&1 \
 
 cd "$ROOT"
 docker compose -p callcenter-asterisk -f compose.yaml up -d
+# Config files are bind-mounted; restart to load a newly generated SIP profile.
+docker compose -p callcenter-asterisk -f compose.yaml restart asterisk
 
 ready=0
 for attempt in $(seq 1 60); do
