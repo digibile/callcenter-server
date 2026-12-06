@@ -95,7 +95,7 @@ ari_conf = (
     "enabled = yes\n"
     "pretty = no\n"
     "allowed_origins = http://127.0.0.1\n\n"
-    "[callcenterai]\n"
+    f"[{username}]\n"
     "type = user\n"
     "read_only = no\n"
     "password_format = plain\n"
