@@ -152,7 +152,7 @@ for module in chan_websocket res_http_websocket res_ari res_ari_channels res_ari
   loaded=0
   for attempt in $(seq 1 30); do
     module_status="$(docker exec callcenter-asterisk asterisk -rx "module show like $module" 2>/dev/null || true)"
-    if printf '%s\\n' "$module_status" | grep -F "$module.so" | grep -q "Running"; then
+    if printf '%s\n' "$module_status" | grep -F "$module.so" | grep -q "Running"; then
       loaded=1
       break
     fi
@@ -190,11 +190,11 @@ rm -f "$ARI_NETRC"
 trap - EXIT
 printf 'ASTERISK_CONTAINER=healthy\nASTERISK_VERSION=%s\n' "$ARI_VERSION"
 ss -ltn | grep -F '127.0.0.1:8088' >/dev/null || fail "ARI HTTP listener is not loopback-only."
-printf 'ARI_BIND=127.0.0.1:8088\\n'
+printf 'ARI_BIND=127.0.0.1:8088\n'
 if grep -q '^NOVATEL_SIP_ENABLED=1$' /opt/callcenter/.env; then
   REG_STATUS="$(docker exec callcenter-asterisk asterisk -rx 'pjsip show registrations' 2>/dev/null | grep -q 'Registered' && echo Registered || echo NotRegistered)"
-  printf 'NOVATEL_SIP_REGISTRATION=%s\\n' "$REG_STATUS"
+  printf 'NOVATEL_SIP_REGISTRATION=%s\n' "$REG_STATUS"
 else
-  printf 'NOVATEL_SIP_REGISTRATION=disabled\\n'
+  printf 'NOVATEL_SIP_REGISTRATION=disabled\n'
 fi
-printf 'INBOUND_ROUTE=unchanged\\nAI_ANSWERING=disabled\\n'
+printf 'INBOUND_ROUTE=unchanged\nAI_ANSWERING=disabled\n'
