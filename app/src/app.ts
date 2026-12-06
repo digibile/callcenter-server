@@ -70,8 +70,8 @@ export function createApp(cfg: AppConfig): { server: Server; store: AppStore; pu
     // Earlier production diagnostics confirmed matama-net.ir as the API origin.
     const rawBaseUrl = String(c.baseUrl ?? "").replace(/\/+$/, "");
     const baseUrl = rawBaseUrl.toLowerCase() === "https://parskalas.ir" ? "https://matama-net.ir" : rawBaseUrl;
-    // Matama support confirmed the tenant domain; migrate the previously stored numeric tenant transparently.
-    const tenant = !c.tenant || c.tenant === "982153467" ? "matama.sgas.ir" : c.tenant;
+    // Preserve the tenant identifier configured by the account owner; numeric tenant IDs are valid configuration values.
+    const tenant = c.tenant || "matama.sgas.ir";
     const migrated = { ...c, baseUrl: baseUrl || "https://matama-net.ir", tenant };
     if (migrated.baseUrl !== c.baseUrl || migrated.tenant !== c.tenant) store.settingSet("novatel", migrated);
     return migrated;

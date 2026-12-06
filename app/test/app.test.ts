@@ -160,7 +160,7 @@ test("superadmin can copy the active environment webhook key; other roles cannot
   } finally { a.done(); }
 });
 
-test("stored legacy webhook URL is migrated to the Matama API origin and tenant domain", async () => {
+test("stored webhook URL is migrated to the Matama API origin while preserving the configured tenant ID", async () => {
   const { MemoryStore } = await import("../src/store.ts");
   const store = new MemoryStore();
   store.settingSet("novatel", {
@@ -174,9 +174,9 @@ test("stored legacy webhook URL is migrated to the Matama API origin and tenant 
     const admin = await a.as("root");
     const connection = await (await admin("/api/connection")).json() as any;
     assert.equal(connection.novatel.baseUrl, "https://matama-net.ir");
-    assert.equal(connection.novatel.tenant, "matama.sgas.ir");
+    assert.equal(connection.novatel.tenant, "982153467");
     assert.equal(store.settingGet("novatel")?.baseUrl, "https://matama-net.ir");
-    assert.equal(store.settingGet("novatel")?.tenant, "matama.sgas.ir");
+    assert.equal(store.settingGet("novatel")?.tenant, "982153467");
     const rejected = await admin("/api/connection", { method: "PUT", body: JSON.stringify({
       baseUrl: "https://parskalas.ir", tenant: "matama.sgas.ir", adminPhone: "989127070757",
     }) });
@@ -220,7 +220,7 @@ test("Matama 404 diagnostics are visible in the admin response and persistent au
     assert.equal(result.ok, false);
     assert.equal(result.status, 404);
     assert.equal(result.diagnostic.origin, "https://matama-net.ir");
-    assert.equal(result.diagnostic.endpoint, "/cdr/api/v2/cdr/cdrLogs/matama.sgas.ir/0");
+    assert.equal(result.diagnostic.endpoint, "/cdr/api/v2/cdr/cdrLogs/982153467/0");
     assert.equal(result.diagnostic.requestId, "matama-req-404");
     assert.equal(result.diagnostic.tenantConfigured, true);
     assert.equal(JSON.stringify(result).includes("PRIVATE_PROVIDER_BODY"), false);
