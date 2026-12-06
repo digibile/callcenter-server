@@ -82,7 +82,7 @@ jobs:
         run: |
           set -euo pipefail
           install -m 700 -d ~/.ssh
-          printf '%s\\n' "$SERVER_SSH_KEY" > ~/.ssh/asterisk_preflight
+          printf '%s\n' "$SERVER_SSH_KEY" > ~/.ssh/asterisk_preflight
           chmod 600 ~/.ssh/asterisk_preflight
           for attempt in 1 2 3 4 5; do
             if ssh-keyscan -T 8 -H "$SERVER_HOST" >> ~/.ssh/known_hosts 2>/dev/null; then break; fi
