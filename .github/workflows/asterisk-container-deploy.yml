@@ -39,6 +39,21 @@ jobs:
               test -s "/usr/lib/asterisk/modules/$module.so"
             done
           '
+          set +e
+          timeout 12s docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+            --tmpfs /tmp:rw,noexec,nosuid,size=64m \
+            --tmpfs /run/asterisk:rw,noexec,nosuid,size=16m,uid=10001,gid=10001 \
+            --tmpfs /var/lib/asterisk:rw,noexec,nosuid,size=64m,uid=10001,gid=10001 \
+            --tmpfs /var/log/asterisk:rw,noexec,nosuid,size=32m,uid=10001,gid=10001 \
+            --tmpfs /var/spool/asterisk:rw,noexec,nosuid,size=64m,uid=10001,gid=10001 \
+            callcenter-asterisk:22.12.0
+          rc=$?
+          set -e
+          if [ "$rc" -ne 124 ]; then
+            echo "::error::Asterisk foreground startup smoke test failed (exit=$rc; expected timeout 124 for a running daemon)."
+            exit 1
+          fi
+          echo "Asterisk foreground startup smoke test passed."
 
   install:
     if: github.event_name != 'pull_request'
@@ -64,6 +79,21 @@ jobs:
           set -euo pipefail
           docker build --pull --build-arg ASTERISK_VERSION=22.12.0 -t callcenter-asterisk:22.12.0 app/deploy/asterisk
           docker image inspect callcenter-asterisk:22.12.0 --format 'IMAGE={{.Id}} ARCH={{.Architecture}} OS={{.Os}}'
+          set +e
+          timeout 12s docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+            --tmpfs /tmp:rw,noexec,nosuid,size=64m \
+            --tmpfs /run/asterisk:rw,noexec,nosuid,size=16m,uid=10001,gid=10001 \
+            --tmpfs /var/lib/asterisk:rw,noexec,nosuid,size=64m,uid=10001,gid=10001 \
+            --tmpfs /var/log/asterisk:rw,noexec,nosuid,size=32m,uid=10001,gid=10001 \
+            --tmpfs /var/spool/asterisk:rw,noexec,nosuid,size=64m,uid=10001,gid=10001 \
+            callcenter-asterisk:22.12.0
+          rc=$?
+          set -e
+          if [ "$rc" -ne 124 ]; then
+            echo "::error::Asterisk foreground startup smoke test failed (exit=$rc; expected timeout 124 for a running daemon)."
+            exit 1
+          fi
+          echo "Asterisk foreground startup smoke test passed."
           docker save callcenter-asterisk:22.12.0 | gzip -1 > /tmp/callcenter-asterisk-image.tar.gz
           test -s /tmp/callcenter-asterisk-image.tar.gz
           du -h /tmp/callcenter-asterisk-image.tar.gz
