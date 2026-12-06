@@ -1,0 +1,153 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT=/opt/callcenter-asterisk
+SRC="$(cd "$(dirname "$0")" && pwd)"
+
+fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
+
+[ "$(id -u)" = 0 ] || fail "Run as root."
+command -v docker >/dev/null 2>&1 || fail "Docker is required; the script will not install Docker."
+docker compose version >/dev/null 2>&1 || fail "Docker Compose v2 is required."
+[ -s /opt/callcenter/.env ] || fail "/opt/callcenter/.env is missing."
+[ -s "$SRC/Dockerfile" ] && [ -s "$SRC/compose.yaml" ] || fail "Asterisk deployment files are incomplete."
+
+mkdir -p "$ROOT"/{config,data,log,spool,run}
+install -m 0644 "$SRC/Dockerfile" "$ROOT/Dockerfile"
+install -m 0644 "$SRC/compose.yaml" "$ROOT/compose.yaml"
+install -m 0755 "$SRC/docker-entrypoint.sh" "$ROOT/docker-entrypoint.sh"
+
+# Never overwrite an existing operator-managed configuration file.
+for name in asterisk.conf modules.conf http.conf pjsip.conf extensions.conf rtp.conf logger.conf; do
+  if [ ! -s "$ROOT/config/$name" ]; then
+    install -m 0640 "$SRC/config/$name" "$ROOT/config/$name"
+  fi
+done
+
+# Provision a private ARI identity and place the same credential in the app's
+# existing environment file. No credential is printed or placed in the repository.
+python3 - <<'PY'
+from pathlib import Path
+import os, secrets, stat, tempfile
+
+app_env = Path("/opt/callcenter/.env")
+config_dir = Path("/opt/callcenter-asterisk/config")
+original = app_env.stat()
+lines = app_env.read_text(encoding="utf-8").splitlines()
+values = {}
+for line in lines:
+    if not line or line.lstrip().startswith("#") or "=" not in line:
+        continue
+    key, value = line.split("=", 1)
+    values[key.strip()] = value.strip()
+
+username = values.get("ASTERISK_ARI_USERNAME") or "callcenterai"
+password = values.get("ASTERISK_ARI_PASSWORD") or secrets.token_hex(32)
+if not username or not all(ch.isalnum() or ch in "._-" for ch in username):
+    raise SystemExit("Invalid ARI username in existing app environment")
+if not password or not all(ch.isalnum() or ch in "._-" for ch in password):
+    raise SystemExit("Invalid ARI password in existing app environment")
+
+updates = {
+    "ASTERISK_ARI_BASE_URL": "http://127.0.0.1:8088/ari",
+    "ASTERISK_ARI_USERNAME": username,
+    "ASTERISK_ARI_PASSWORD": password,
+    "ASTERISK_ARI_APP_NAME": values.get("ASTERISK_ARI_APP_NAME") or "callcenter-ai",
+    "ASTERISK_INBOUND_ENDPOINT": values.get("ASTERISK_INBOUND_ENDPOINT") or "novatel-endpoint",
+    # Explicitly keep live answering disabled until Novatel confirms routing.
+    "ASTERISK_AI_ENABLED": "0",
+    "ASTERISK_INBOUND_ROUTE_CONFIRMED": "0",
+}
+seen = set()
+out = []
+for line in lines:
+    if not line or line.lstrip().startswith("#") or "=" not in line:
+        out.append(line)
+        continue
+    key = line.split("=", 1)[0].strip()
+    if key in updates:
+        if key not in seen:
+            out.append(f"{key}={updates[key]}")
+            seen.add(key)
+    else:
+        out.append(line)
+for key, value in updates.items():
+    if key not in seen:
+        out.append(f"{key}={value}")
+
+fd, temp_name = tempfile.mkstemp(prefix=".env.asterisk.", dir=str(app_env.parent))
+try:
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write("\n".join(out).rstrip() + "\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.chmod(temp_name, stat.S_IMODE(original.st_mode))
+    os.chown(temp_name, original.st_uid, original.st_gid)
+    os.replace(temp_name, app_env)
+finally:
+    try:
+        os.unlink(temp_name)
+    except FileNotFoundError:
+        pass
+
+ari_conf = (
+    "[general]\n"
+    "enabled = yes\n"
+    "pretty = no\n"
+    "allowed_origins = http://127.0.0.1\n\n"
+    "[callcenterai]\n"
+    "type = user\n"
+    "read_only = no\n"
+    "password_format = plain\n"
+    f"password = {password}\n"
+)
+ari_path = config_dir / "ari.conf"
+ari_path.write_text(ari_conf, encoding="utf-8")
+os.chmod(ari_path, 0o640)
+os.chown(ari_path, 0, 10001)
+print("ARI credentials provisioned in protected server files; live AI gates remain disabled.")
+PY
+
+# The container runs with this fixed unprivileged UID/GID. No host Asterisk
+# package, /etc/asterisk file, SIP port, firewall rule, or public route is changed.
+chown -R root:10001 "$ROOT/config"
+chmod 0750 "$ROOT/config"
+find "$ROOT/config" -type f -exec chmod 0640 {} \;
+for dir in data log spool run; do
+  chown -R 10001:10001 "$ROOT/$dir"
+  chmod 0750 "$ROOT/$dir"
+done
+chmod 0700 "$ROOT"
+chmod 0600 /opt/callcenter/.env
+
+cd "$ROOT"
+docker compose -p callcenter-asterisk -f compose.yaml up -d --build
+
+ready=0
+for attempt in $(seq 1 60); do
+  state="$(docker inspect --format '{{.State.Health.Status}}' callcenter-asterisk 2>/dev/null || true)"
+  if [ "$state" = healthy ]; then ready=1; break; fi
+  if [ "$state" = unhealthy ] || [ "$state" = exited ]; then
+    docker logs --tail 100 callcenter-asterisk || true
+    fail "Asterisk container did not become healthy."
+  fi
+  sleep 2
+done
+[ "$ready" = 1 ] || { docker logs --tail 100 callcenter-asterisk || true; fail "Asterisk health check timed out."; }
+
+for module in chan_websocket res_http_websocket res_ari res_ari_channels res_ari_bridges chan_pjsip res_pjsip res_srtp; do
+  docker exec callcenter-asterisk asterisk -rx "module show like $module" | grep -q "$module.so" \
+    || fail "Required Asterisk module is not loaded: $module"
+done
+
+ARI_USER="$(sed -n 's/^ASTERISK_ARI_USERNAME=//p' /opt/callcenter/.env | head -n1)"
+ARI_PASS="$(sed -n 's/^ASTERISK_ARI_PASSWORD=//p' /opt/callcenter/.env | head -n1)"
+ARI_JSON="$(curl --connect-timeout 2 --max-time 5 -fsS --user "$ARI_USER:$ARI_PASS" http://127.0.0.1:8088/ari/asterisk/info)" \
+  || fail "Local ARI authentication or HTTP endpoint check failed."
+ARI_VERSION="$(printf '%s' "$ARI_JSON" | python3 -c 'import json,sys; print(json.load(sys.stdin)["system"]["version"])')"
+unset ARI_PASS ARI_JSON
+
+printf 'ASTERISK_CONTAINER=healthy\nASTERISK_VERSION=%s\n' "$ARI_VERSION"
+ss -ltn | grep -F '127.0.0.1:8088' >/dev/null || fail "ARI HTTP listener is not loopback-only."
+printf 'ARI_BIND=127.0.0.1:8088\n'
+printf 'SIP_TRANSPORTS=not-configured\nINBOUND_ROUTE=unchanged\nAI_ANSWERING=disabled\n'
