@@ -77,6 +77,16 @@ jobs:
           echo "::error::Could not verify the deployment host SSH key"
           exit 1
 
+      - name: Preflight Canonical Ubuntu image registry on production host
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+        run: |
+          set -euo pipefail
+          ssh -i ~/.ssh/asterisk_deploy -o IdentitiesOnly=yes -o ConnectTimeout=12 \
+            "${SERVER_USER}@${SERVER_HOST}" \
+            'set -euo pipefail; docker pull public.ecr.aws/ubuntu/ubuntu:22.04; docker image inspect public.ecr.aws/ubuntu/ubuntu:22.04 --format "BASE_IMAGE_ARCH={{.Architecture}} BASE_IMAGE_OS={{.Os}}"'
+
       - name: Upload Asterisk container package
         env:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
