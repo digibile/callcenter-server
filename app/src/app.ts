@@ -723,6 +723,21 @@ export function createApp(cfg: AppConfig): { server: Server; store: AppStore; pu
         const n = new Date();
         return json(res, 200, await nv.missedCalls({ from_date: `${stamp(n).slice(0, 10)} 00:00:00`, to_date: stamp(n), limit: 50 }, Number(url.searchParams.get("offset") ?? 0) || 0));
       }
+      if (req.method === "GET" && path === "/api/voicemail") {
+        if (!must("recordings.listen")) return;
+        const boxes = await nv.voicemailBoxes();
+        log(user, "voicemail.boxes.view", { count: Array.isArray(boxes) ? boxes.length : 0 });
+        return json(res, 200, { boxes });
+      }
+      const voicemailMessagesPrefix = "/api/voicemail/";
+      if (req.method === "GET" && path.startsWith(voicemailMessagesPrefix) && path.endsWith("/messages")) {
+        if (!must("recordings.listen")) return;
+        const voicemailUuid = path.slice(voicemailMessagesPrefix.length, -"/messages".length);
+        if (!/^[0-9a-f-]{36}$/i.test(voicemailUuid)) return json(res, 404, { error: "not_found" });
+        const messages = await nv.voicemailMessages(voicemailUuid);
+        log(user, "voicemail.messages.view", { voicemailUuid, count: Array.isArray(messages) ? messages.length : 0 });
+        return json(res, 200, { messages });
+      }
       if (req.method === "POST" && path === "/api/click2dial") {
         if (!must("click2dial")) return;
         const admin = adminPhone();

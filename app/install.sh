@@ -76,6 +76,58 @@ if [ "$NO_USER" = 0 ] && ! id "$SERVICE_USER" >/dev/null 2>&1; then
 fi
 say "copying files to $INSTALL_DIR"
 mkdir -p "$INSTALL_DIR"
+
+# ---- 2a. durable pre-deploy backup ------------------------------------------
+# Back up the live SQLite database through SQLite's online backup API (WAL-safe)
+# before replacing any application files. Never copy a live .db file directly.
+backup_existing_data() {
+  [ -f "$INSTALL_DIR/.env" ] || { echo "fresh install: no existing database to back up"; return 0; }
+  local configured_db db_path audio_path backup_root backup_dir stamp
+  configured_db="$(env_get DATABASE_FILE || true)"
+  [ -n "$configured_db" ] || configured_db="$INSTALL_DIR/data/callcenter.db"
+  case "$configured_db" in
+    :memory:) echo "memory database: no persistent database backup required"; return 0 ;;
+    /*) db_path="$configured_db" ;;
+    *) db_path="$INSTALL_DIR/$configured_db" ;;
+  esac
+  audio_path="$(grep -E '^AUDIO_DIR=' "$INSTALL_DIR/.env" | head -n1 | cut -d= -f2- || true)"
+  if [ -z "$audio_path" ]; then audio_path="$(dirname "$db_path")/audio"; elif [[ "$audio_path" != /* ]]; then audio_path="$INSTALL_DIR/$audio_path"; fi
+  [ -f "$db_path" ] || { echo "existing database file not found; no database backup created"; return 0; }
+  command -v python3 >/dev/null 2>&1 || fail "python3 is required to make a consistent SQLite pre-deploy backup; install python3 and retry"
+  backup_root="${CALLCENTER_BACKUP_DIR:-/var/backups/callcenter}"
+  stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+  backup_dir="$backup_root/predeploy-$stamp"
+  mkdir -p "$backup_dir"
+  chmod 700 "$backup_root" "$backup_dir"
+  say "creating consistent SQLite backup"
+  python3 - "$db_path" "$backup_dir/callcenter.db" <<'PYBACKUP'
+import os, sqlite3, sys
+source_path, backup_path = sys.argv[1:3]
+source = sqlite3.connect("file:" + source_path + "?mode=ro", uri=True, timeout=30)
+target = sqlite3.connect(backup_path, timeout=30)
+try:
+    source.backup(target)
+    result = target.execute("PRAGMA integrity_check").fetchone()[0]
+    if result != "ok":
+        raise RuntimeError("SQLite backup integrity check failed: " + str(result))
+    target.execute("PRAGMA journal_mode=DELETE")
+    target.commit()
+finally:
+    target.close()
+    source.close()
+os.chmod(backup_path, 0o600)
+print("database_backup=verified")
+PYBACKUP
+  if [ -d "$audio_path" ]; then
+    say "archiving call recordings and audio files"
+    tar -C "$(dirname "$audio_path")" -czf "$backup_dir/audio.tgz" "$(basename "$audio_path")"
+    chmod 600 "$backup_dir/audio.tgz"
+  fi
+  printf '%s\n' "created_at_utc=$stamp" "database=$db_path" "audio_dir=$audio_path" > "$backup_dir/manifest.txt"
+  chmod 600 "$backup_dir/manifest.txt"
+  echo "pre-deploy data backup: $backup_dir"
+}
+backup_existing_data
 if [ -d "$INSTALL_DIR/src" ]; then
   BK="$INSTALL_DIR/backup-code-$(date +%Y%m%d-%H%M%S).tgz"
   tar -C "$INSTALL_DIR" -czf "$BK" src public package.json && echo "upgrade: previous code saved to $BK"
