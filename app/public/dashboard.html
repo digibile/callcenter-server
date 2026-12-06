@@ -166,7 +166,7 @@ body{background:radial-gradient(ellipse at 12% 0%,#e8edff 0,transparent 36%),var
 <input id="tsC" class="l" type="number" min="0" max="1" step="0.1" placeholder="اطمینان AI" style="width:110px" aria-label="اطمینان AI"><input id="tsT" type="datetime-local" aria-label="زمان"><button id="tsGo" class="alt">بررسی</button></div><p id="tsOut" class="muted"></p>
 <div id="cnBox"><h2 style="font-size:15px;margin-top:14px">اتصال به نواتل <span id="cnStat" class="chip"></span></h2>
 <div id="cnEnv" class="muted" hidden>این مقدارها از متغیرهای محیطی سرور آمده و از اینجا قابل تغییر نیست.</div>
-<div class="row"><label class="muted">آدرس API <input id="cnU" class="l" style="width:230px" aria-label="آدرس API"></label><label class="muted">tenant <input id="cnT" class="l" style="width:130px" aria-label="tenant"></label><label class="muted">شماره ادمین مرکز تلفن <input id="cnP" class="l" style="width:160px" aria-label="شماره ادمین مرکز تلفن"></label></div>
+<div class="row"><label class="muted">نشانی API متاما <input id="cnU" class="l" style="width:230px" aria-label="نشانی API متاما"></label><label class="muted">tenant <input id="cnT" class="l" style="width:130px" aria-label="tenant"></label><label class="muted">شماره ادمین مرکز تلفن <input id="cnP" class="l" style="width:160px" aria-label="شماره ادمین مرکز تلفن"></label></div><p class="muted">نشانی API برای دریافت CDR و تماس‌های ازدست‌رفته است: https://matama-net.ir . نشانی parskalas.ir فقط مقصد Webhook است و نباید در فیلد API وارد شود.</p>
 <div class="row"><label class="muted">توکن API <input id="cnK" class="l" type="password" autocomplete="off" style="width:280px" aria-label="توکن API"></label><button id="cnSave">ذخیره</button><button id="cnTest" class="alt">آزمایش اتصال</button><span id="cnMsg" class="muted"></span></div>
 <div class="row"><span class="muted">آدرس پایه لینک اتصال در متاما: <code id="whU"></code></span></div>
 <div class="row"><span class="muted">مسیرهای رویداد: <code id="whPaths"></code></span></div>
@@ -226,7 +226,7 @@ function chip(el,t,c){el.textContent=t;el.className="chip "+c}
 const tm=d=>d?new Date(d).toLocaleString("fa-IR"):"—";
 const sec=n=>n==null?"—":n.toLocaleString("fa-IR");
 async function loadStatus(){const s=await(await api("/api/status")).json();
-chip($("#stNov"),s.novatelConfigured?"API متاما: تنظیم شده":"API متاما: هنوز متصل نشده",s.novatelConfigured?"ok":"");
+chip($("#stNov"),s.novatelConfigured?"API متاما: پیکربندی شده (تأییدنشده)":"API متاما: تنظیم نشده",s.novatelConfigured?"":"");
 chip($("#stHook"),s.webhookEvents?"Webhook: "+s.webhookEvents.toLocaleString("fa-IR")+" رویداد":"Webhook: هنوز رویدادی نرسیده",s.webhookEvents?"ok":"");
 $("#stStore").textContent=s.storage==="sqlite"?"ذخیره‌سازی: دائمی (SQLite)؛ با راه‌اندازی دوباره از بین نمی‌رود.":"ذخیره‌سازی: فقط حافظه؛ با راه‌اندازی دوباره پاک می‌شود.";
 $("#stInfo").textContent=s.lastEventAt?"آخرین رویداد: "+tm(s.lastEventAt):""}
@@ -402,7 +402,7 @@ $("#pwOk").onclick=async()=>{const r=await api("/api/me/password",{method:"POST"
 if(r.ok){$("#pwd").close();alert("رمز تغییر کرد؛ دستگاه‌های دیگر خارج شدند.")}else $("#pwM").textContent=r.status===403?"رمز فعلی نادرست است.":"رمز جدید حداقل ۱۰ نویسه و متفاوت باشد."};
 
 async function loadConn(){const r=await api("/api/connection");if(!r.ok){$("#cnBox").hidden=true;return}const j=await r.json(),n=j.novatel,w=j.webhook;
-$("#cnStat").textContent=n.configured?"تنظیم شده":"تنظیم نشده";$("#cnStat").className="chip "+(n.configured?"ok":"");
+$("#cnStat").textContent=n.configured?"پیکربندی شده، آزمایش لازم است":"تنظیم نشده";$("#cnStat").className="chip "+(n.configured?"":"");
 const env=n.source==="env";$("#cnEnv").hidden=!env;for(const id of ["#cnU","#cnT","#cnP","#cnK","#cnSave"])$(id).disabled=env;
 if(!env){$("#cnU").value=n.baseUrl||"";$("#cnT").value=n.tenant||"";$("#cnP").value=n.adminPhone||"";$("#cnK").value="";$("#cnK").placeholder=n.tokenHint?"تنظیم شده "+n.tokenHint+" (برای تغییر، توکن جدید را بنویسید)":"توکن API"}
 $("#whU").textContent=w.baseUrl||location.origin;$("#whPaths").textContent=(w.paths||[w.path]).map(p=>location.origin+p).join(" · ");$("#whK").textContent=w.key||"(از متغیر محیطی سرور)";$("#whRot").disabled=w.source==="env";$("#whCopy").disabled=!w.key}
