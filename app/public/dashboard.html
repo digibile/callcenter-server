@@ -88,7 +88,7 @@ body{background:radial-gradient(ellipse at 12% 0%,#e8edff 0,transparent 36%),var
 </style>
 </head>
 <body>
-<main id="login" hidden>
+<main id="login">
 <section class="login-card">
 <div class="login-brand"><div class="login-mark">☎</div><div><h1>مرکز تماس هوشمند</h1><div class="muted">ورود مدیران و کارشناسان</div></div></div>
 <p class="login-sub">برای ادامه، اطلاعات حساب کاربری را وارد کنید.</p>
@@ -270,13 +270,14 @@ async function stream(){chip($("#stLive"),"زنده: در حال اتصال","")
 try{const r=await api("/api/stream");chip($("#stLive"),"زنده: وصل","ok");const rd=r.body.getReader(),dec=new TextDecoder();let buf="";
 for(;;){const {done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});if(buf.includes("data: changed")){buf="";refresh()}else if(buf.length>4096)buf=buf.slice(-512)}}catch(e){}
 chip($("#stLive"),"زنده: قطع، تلاش مجدد","er");setTimeout(()=>TOKEN&&stream(),3000)}
-async function start(){$("#login").hidden=true;
+async function start(){
 try{const me=await(await api("/api/me")).json();if(me.user.role==="operator"){location.href="/panel";return}
-PERMS=me.permissions;$("#who").textContent=me.user.displayName+" ("+RL[me.user.role]+")";$("#app").hidden=false;
+$("#login").hidden=true;$("#app").hidden=false;
+PERMS=me.permissions;$("#who").textContent=me.user.displayName+" ("+RL[me.user.role]+")";
 const need={"عیب‌یابی و گزارش پشتیبانی":"settings.view","دانش و پاسخ‌های تأییدشده":"kb.view","کتابخانه صوتی":"audio.view","اپراتورهای هوش مصنوعی":"operators.view","شماره‌گیری":"click2dial","کاربران و نقش‌ها":"users.manage","تیم و حضور":"operators.view","گزارش عملکرد":"reports.view","تنظیمات":"settings.view","شبیه‌ساز گفتگوی اپراتور هوشمند":"ai.decide","گزارش فعالیت‌ها":"audit.view"};
 
 document.querySelectorAll("#app section").forEach(s=>{const h=s.querySelector("h2");if(h&&need[h.textContent]&&!can(need[h.textContent]))s.hidden=true});
-await Promise.all([refresh(),loadOps(),loadKb(),loadAudio(),...(can("users.manage")?[loadUsers()]:[]),...(can("reports.view")?[fillReportOps(),loadReport()]:[]),...(can("settings.view")?[loadSettings()]:[]),...(can("settings.manage")?[loadConn()]:[]),...(can("audit.view")?[loadAudit()]:[]),...(can("ai.decide")?[fillSim()]:[])]);stream()}catch(e){}}
+await Promise.all([refresh(),loadOps(),loadKb(),loadAudio(),...(can("users.manage")?[loadUsers()]:[]),...(can("reports.view")?[fillReportOps(),loadReport()]:[]),...(can("settings.view")?[loadSettings()]:[]),...(can("settings.manage")?[loadConn()]:[]),...(can("audit.view")?[loadAudit()]:[]),...(can("ai.decide")?[fillSim()]:[])]);stream()}catch(e){console.error("Dashboard initialization failed",e);if($("#app").hidden){$("#login").hidden=false;$("#lerr").textContent="اتصال یا بارگذاری پنل ناموفق بود. صفحه را تازه‌سازی کنید و دوباره وارد شوید."}else{$("#stInfo").textContent="بخشی از اطلاعات پنل بارگذاری نشد؛ صفحه را تازه‌سازی کنید."}}}
 $("#togglePw").onclick=()=>{const shown=$("#p").type==="text";$("#p").type=shown?"password":"text";$("#togglePw").textContent=shown?"◉":"◎";$("#togglePw").setAttribute("aria-label",shown?"نمایش رمز":"پنهان‌کردن رمز")};
 $("#captchaRefresh").onclick=refreshCaptcha;
 $("#go").onclick=async()=>{const r=await fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:$("#u").value.trim(),password:$("#p").value,captchaId,captcha:$("#captchaInput").value.trim()})});
