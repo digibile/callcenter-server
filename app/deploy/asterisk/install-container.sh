@@ -12,7 +12,7 @@ docker compose version >/dev/null 2>&1 || fail "Docker Compose v2 is required."
 [ -s /opt/callcenter/.env ] || fail "/opt/callcenter/.env is missing."
 [ -s "$SRC/Dockerfile" ] && [ -s "$SRC/compose.yaml" ] || fail "Asterisk deployment files are incomplete."
 
-mkdir -p "$ROOT"/{config,data,log,spool,run}
+mkdir -p "$ROOT"/{config,data/cache,log,spool,run}
 install -m 0644 "$SRC/Dockerfile" "$ROOT/Dockerfile"
 install -m 0644 "$SRC/compose.yaml" "$ROOT/compose.yaml"
 
