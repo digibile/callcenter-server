@@ -310,6 +310,9 @@ test("Matama CDR sync preserves unknown provider payloads and is restricted to s
     assert.equal(result.savedPages, 4);
     assert.equal(result.schemaStatus, "raw_payload_preserved_unmapped");
     assert.equal(requests.length, 4);
+    const repeated = await admin("/api/cdr/sync", { method: "POST", body: JSON.stringify({ from: "2026-12-01", to: "2026-12-02", offsets: [0, 25] }) });
+    assert.equal(repeated.status, 200);
+    assert.equal((await repeated.json() as any).savedPages, 4);
     const history = await admin("/api/cdr/history?from=2026-12-01&to=2026-12-02");
     assert.equal(history.status, 200);
     const pages = await history.json() as any;
