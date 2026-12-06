@@ -732,6 +732,8 @@ export function createApp(cfg: AppConfig): { server: Server; store: AppStore; pu
       // ---- Matama CDR archive: preserve provider payloads until the real schema is verified ----
       if (req.method === "POST" && path === "/api/cdr/sync") {
         if (!must("settings.manage")) return;
+        const cdrClient = novatel();
+        if (!cdrClient) return json(res, 503, { error: "not_connected", detail: "the Novatel connection is not configured (Settings > Novatel connection)" });
         const b = (await readBody(req)) as { from?: string; to?: string; offsets?: number[] } | null;
         const validDate = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v + "T00:00:00Z").toISOString().slice(0, 10) === v;
         if (!b || !validDate(b.from) || !validDate(b.to) || b.from! > b.to! || (Date.parse(b.to!)-Date.parse(b.from!))/86_400_000 > 366) {
