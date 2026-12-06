@@ -6,9 +6,9 @@ const db = new DatabaseSync(dbFile);
 const row = db.prepare("SELECT doc FROM settings WHERE key = ?").get("novatel");
 const saved = row?.doc ? JSON.parse(row.doc) : null;
 const configuredBaseUrl = process.env.NOVATEL_API_BASE_URL || saved?.baseUrl || "https://matama-net.ir";
-const baseUrl = String(configuredBaseUrl).replace(/\\/+$/, "").toLowerCase() === "https://parskalas.ir"
+const baseUrl = String(configuredBaseUrl).replace(/\/+$/, "").toLowerCase() === "https://parskalas.ir"
   ? "https://matama-net.ir"
-  : String(configuredBaseUrl).replace(/\\/+$/, "");
+  : String(configuredBaseUrl).replace(/\/+$/, "");
 const token = process.env.NOVATEL_API_TOKEN || saved?.token || "";
 const configuredTenant = process.env.NOVATEL_TENANT || saved?.tenant || "";
 const tenant = !configuredTenant || configuredTenant === "982153467" ? "matama.sgas.ir" : configuredTenant;
