@@ -5,9 +5,13 @@ const dbFile = process.env.DATABASE_FILE || "/opt/callcenter/data/callcenter.db"
 const db = new DatabaseSync(dbFile);
 const row = db.prepare("SELECT doc FROM settings WHERE key = ?").get("novatel");
 const saved = row?.doc ? JSON.parse(row.doc) : null;
-const baseUrl = process.env.NOVATEL_API_BASE_URL || saved?.baseUrl || "https://matama-net.ir";
+const configuredBaseUrl = process.env.NOVATEL_API_BASE_URL || saved?.baseUrl || "https://matama-net.ir";
+const baseUrl = String(configuredBaseUrl).replace(/\\/+$/, "").toLowerCase() === "https://parskalas.ir"
+  ? "https://matama-net.ir"
+  : String(configuredBaseUrl).replace(/\\/+$/, "");
 const token = process.env.NOVATEL_API_TOKEN || saved?.token || "";
-const tenant = process.env.NOVATEL_TENANT || saved?.tenant || "";
+const configuredTenant = process.env.NOVATEL_TENANT || saved?.tenant || "";
+const tenant = !configuredTenant || configuredTenant === "982153467" ? "matama.sgas.ir" : configuredTenant;
 if (!token) {
   console.error(JSON.stringify({ ok: false, error: "matama_not_configured", dbFile }));
   db.close();
@@ -69,7 +73,7 @@ const bearerFetch = async (url, init = {}) => {
 const bearerClient = new NovatelClient({ baseUrl, token, tenant, timeoutMs: 12000, maxRetries: 0, fetchImpl: bearerFetch });
 const origin = new URL(baseUrl).origin;
 const probes = [
-  { name: "missedCalls", endpoint: "/api/v1/cdr/canceled/noanswer/cumulative/0", run: () => client.missedCalls(filter, 0) },
+  { name: "missedCalls", endpoint: "/cdr/api/v1/cdr/canceled/noanswer/cumulative/0", run: () => client.missedCalls(filter, 0) },
   { name: "cdrLogs", endpoint: `/cdr/api/v2/cdr/cdrLogs/${encodeURIComponent(tenant)}/0`, run: () => client.cdrLogs(filter, 0) },
   { name: "cdrFullLogs", endpoint: `/cdr/api/v2/cdr/cdrFullLogs/${encodeURIComponent(tenant)}/0`, run: () => client.cdrFullLogs(filter, 0) },
   { name: "operatorStats", endpoint: "/cdr/api/v1/cdr/operator/stats", run: () => client.operatorStats({ from_date: filter.from_date, to_date: filter.to_date }) },
