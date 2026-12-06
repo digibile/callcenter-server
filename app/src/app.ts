@@ -725,8 +725,12 @@ export function createApp(cfg: AppConfig): { server: Server; store: AppStore; pu
       }
       if (req.method === "GET" && path.startsWith("/api/recordings/")) {
         if (!must("recordings.listen")) return;
-        const rec = decodeURIComponent(path.slice("/api/recordings/".length));
-        if (!/^[\w.-]+$/.test(rec)) return json(res, 400, { error: "invalid name" });
+        let rec: string;
+        try { rec = decodeURIComponent(path.slice("/api/recordings/".length)); } catch { return json(res, 400, { error: "invalid recording path" }); }
+        const parts = rec.split("/");
+        if (!parts.length || parts.some((part) => !part || part === "." || part === ".." || !/^[\w.-]+$/.test(part))) {
+          return json(res, 400, { error: "invalid recording path" });
+        }
         const r = await nv.downloadRecording(rec);
         log(user, "recording.download", { rec });
         res.writeHead(200, { "Content-Type": r.contentType, "Cache-Control": "no-store" });
