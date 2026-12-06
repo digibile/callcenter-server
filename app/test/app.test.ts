@@ -284,3 +284,40 @@ test("pages are served", async () => {
     }
   } finally { a.done(); }
 });
+
+
+test("Matama CDR sync preserves unknown provider payloads and is restricted to settings admins", async () => {
+  const requests: string[] = [];
+  const a = await bootApp({ extra: {
+    novatelFetch: (async (url: string | URL | Request) => {
+      requests.push(String(url));
+      return new Response(JSON.stringify({ opaqueProviderEnvelope: [{ providerField: "kept-as-is" }] }), {
+        status: 200, headers: { "content-type": "application/json" },
+      });
+    }) as typeof fetch,
+  } });
+  try {
+    const admin = await a.as("root");
+    await admin("/api/connection", { method: "PUT", body: JSON.stringify({
+      baseUrl: "https://matama-net.ir", tenant: "tenant-a", adminPhone: "982100000000", token: "test-token-value",
+    }) });
+    const invalid = await admin("/api/cdr/sync", { method: "POST", body: JSON.stringify({ from: "2026-02-31", to: "2026-03-01" }) });
+    assert.equal(invalid.status, 400);
+    const synced = await admin("/api/cdr/sync", { method: "POST", body: JSON.stringify({ from: "2026-12-01", to: "2026-12-02", offsets: [0, 25] }) });
+    assert.equal(synced.status, 200);
+    const result = await synced.json() as any;
+    assert.equal(result.ok, true);
+    assert.equal(result.savedPages, 4);
+    assert.equal(result.schemaStatus, "raw_payload_preserved_unmapped");
+    assert.equal(requests.length, 4);
+    const history = await admin("/api/cdr/history?from=2026-12-01&to=2026-12-02");
+    assert.equal(history.status, 200);
+    const pages = await history.json() as any;
+    assert.equal(pages.count, 4);
+    assert.deepEqual(pages.pages[0].payload, { opaqueProviderEnvelope: [{ providerField: "kept-as-is" }] });
+    a.addUser("supervisor1", "supervisor");
+    const supervisor = await a.as("supervisor1");
+    assert.equal((await supervisor("/api/cdr/history")).status, 403);
+    assert.equal((await supervisor("/api/cdr/sync", { method: "POST", body: JSON.stringify({ from: "2026-12-01", to: "2026-12-02" }) })).status, 403);
+  } finally { a.done(); }
+});
