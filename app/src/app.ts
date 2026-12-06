@@ -726,7 +726,7 @@ export function createApp(cfg: AppConfig): { server: Server; store: AppStore; pu
       if (req.method === "POST" && path === "/api/cdr/sync") {
         if (!must("settings.manage")) return;
         const b = (await readBody(req)) as { from?: string; to?: string; offsets?: number[] } | null;
-        const validDate = (v: unknown) => typeof v === "string" && /^\\d{4}-\\d{2}-\\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v + "T00:00:00Z").toISOString().slice(0, 10) === v;
+        const validDate = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v + "T00:00:00Z").toISOString().slice(0, 10) === v;
         if (!b || !validDate(b.from) || !validDate(b.to) || b.from! > b.to! || (Date.parse(b.to!)-Date.parse(b.from!))/86_400_000 > 366) {
           return json(res, 400, { error: "invalid range (YYYY-MM-DD, maximum 366 days)" });
         }
@@ -763,7 +763,7 @@ export function createApp(cfg: AppConfig): { server: Server; store: AppStore; pu
         if (!must("settings.manage")) return;
         const from = url.searchParams.get("from") ?? undefined;
         const to = url.searchParams.get("to") ?? undefined;
-        const validDate = (v: unknown) => typeof v === "string" && /^\\d{4}-\\d{2}-\\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v + "T00:00:00Z").toISOString().slice(0, 10) === v;
+        const validDate = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v + "T00:00:00Z").toISOString().slice(0, 10) === v;
         if ((from || to) && (!validDate(from) || !validDate(to) || from! > to!)) return json(res, 400, { error: "from and to must be valid YYYY-MM-DD dates" });
         const pages = store.cdrPageList(from, to);
         log(user, "matama.cdr.history.view", { pages: pages.length, rangeFiltered: Boolean(from && to) });
