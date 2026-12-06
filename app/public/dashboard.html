@@ -165,7 +165,7 @@ body{background:radial-gradient(ellipse at 12% 0%,#e8edff 0,transparent 36%),var
 <label class="muted"><input type="checkbox" id="tsH">درخواست انسان</label><label class="muted"><input type="checkbox" id="tsA" checked>AI در دسترس</label>
 <input id="tsC" class="l" type="number" min="0" max="1" step="0.1" placeholder="اطمینان AI" style="width:110px" aria-label="اطمینان AI"><input id="tsT" type="datetime-local" aria-label="زمان"><button id="tsGo" class="alt">بررسی</button></div><p id="tsOut" class="muted"></p>
 <div id="cnBox"><h2 style="font-size:15px;margin-top:14px">اتصال به نواتل <span id="cnStat" class="chip"></span></h2>
-<div id="cnEnv" class="muted" hidden>این مقدارها از متغیرهای محیطی سرور آمده و از اینجا قابل تغییر نیست.</div>
+<div id="cnEnv" class="muted" hidden>اتصال از متغیرهای محیطی سرور خوانده می‌شود و از این پنل قابل تغییر نیست. برای اصلاح توکن، مقدار NOVATEL_API_TOKEN در فایل /opt/callcenter/.env باید با توکن معتبر حساب ادمین مرکز تلفن در متاما جایگزین شود. این توکن با کلید Webhook فرق دارد و نباید پیشوند Bearer داشته باشد.</div>
 <div class="row"><label class="muted">نشانی API متاما <input id="cnU" class="l" style="width:230px" aria-label="نشانی API متاما"></label><label class="muted">tenant <input id="cnT" class="l" style="width:130px" aria-label="tenant"></label><label class="muted">شماره ادمین مرکز تلفن <input id="cnP" class="l" style="width:160px" aria-label="شماره ادمین مرکز تلفن"></label></div><p class="muted">نشانی API برای دریافت CDR و تماس‌های ازدست‌رفته است: https://matama-net.ir . نشانی parskalas.ir فقط مقصد Webhook است و نباید در فیلد API وارد شود.</p>
 <div class="row"><label class="muted">توکن API <input id="cnK" class="l" type="password" autocomplete="off" style="width:280px" aria-label="توکن API"></label><button id="cnSave">ذخیره</button><button id="cnTest" class="alt">آزمایش اتصال</button><span id="cnMsg" class="muted"></span></div>
 <div class="row"><span class="muted">آدرس پایه لینک اتصال در متاما: <code id="whU"></code></span></div>
@@ -412,7 +412,7 @@ $("#cnTest").onclick=async()=>{const m=$("#cnMsg");m.textContent="…";const r=a
 if(r.status===503){m.textContent="ابتدا نشانی، tenant و توکن متاما را ذخیره کنید."}
 else if(j.ok){m.textContent="اتصال به متاما برقرار است."}
 else {const d=j.diagnostic||{};const parts=[];
-if(d.status===400)parts.push("توکن فعلی با قالب مورد انتظار متاما سازگار نیست؛ توکن تازه حساب ادمین را از متاما بگیرید و بدون پیشوند Bearer ذخیره کنید");
+if(d.status===400)parts.push("متاما پاسخ «Missing or malformed JWT» داده است؛ مقدار فعلی NOVATEL_API_TOKEN توکن معتبر JWT حساب ادمین مرکز تلفن نیست یا اشتباه وارد شده است. توکن تازه را از متاما بگیرید، بدون Bearer و جدا از کلید Webhook ثبت کنید");
 else if(d.status===401)parts.push("متاما توکن فعلی را نامعتبر یا منقضی تشخیص داد؛ توکن تازه لازم است");
 if(d.origin)parts.push("مقصد: "+d.origin);
 if(d.endpoint)parts.push("مسیر: "+d.endpoint);
