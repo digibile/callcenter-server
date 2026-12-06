@@ -28,6 +28,16 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+      - name: Validate Novatel SIP configurator safely
+        run: |
+          set -euo pipefail
+          bash -n app/deploy/asterisk/configure-novatel-sip.sh
+          bash -n app/deploy/asterisk/install-container.sh
+          python3 -c "compile(open('app/deploy/asterisk/set-novatel-sip-credentials.py', encoding='utf-8').read(), 'set-novatel-sip-credentials.py', 'exec')"
+          bash -n app/deploy/asterisk/test-configure-novatel-sip.sh
+          chmod +x app/deploy/asterisk/test-configure-novatel-sip.sh
+          app/deploy/asterisk/test-configure-novatel-sip.sh
+
       - name: Build Asterisk image and verify required modules
         run: |
           set -euo pipefail
