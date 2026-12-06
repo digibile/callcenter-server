@@ -823,7 +823,7 @@ export function createApp(cfg) {
                 log(user, "voicemail.boxes.view", { count: Array.isArray(boxes) ? boxes.length : 0 });
                 return json(res, 200, { boxes });
             }
-            const voicemailMessagesMatch = path.match(/^\\/api\\/voicemail\\/([0-9a-f-]{36})\\/messages$/i);
+            const voicemailMessagesMatch = path.match(/^\/api\/voicemail\/([0-9a-f-]{36})\/messages$/i);
             if (req.method === "GET" && voicemailMessagesMatch) {
                 if (!must("recordings.listen"))
                     return;
