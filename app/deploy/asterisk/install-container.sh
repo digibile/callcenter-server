@@ -190,5 +190,11 @@ rm -f "$ARI_NETRC"
 trap - EXIT
 printf 'ASTERISK_CONTAINER=healthy\nASTERISK_VERSION=%s\n' "$ARI_VERSION"
 ss -ltn | grep -F '127.0.0.1:8088' >/dev/null || fail "ARI HTTP listener is not loopback-only."
-printf 'ARI_BIND=127.0.0.1:8088\n'
-printf 'SIP_TRANSPORTS=not-configured\nINBOUND_ROUTE=unchanged\nAI_ANSWERING=disabled\n'
+printf 'ARI_BIND=127.0.0.1:8088\\n'
+if grep -q '^NOVATEL_SIP_ENABLED=1$' /opt/callcenter/.env; then
+  REG_STATUS="$(docker exec callcenter-asterisk asterisk -rx 'pjsip show registrations' 2>/dev/null | grep -q 'Registered' && echo Registered || echo NotRegistered)"
+  printf 'NOVATEL_SIP_REGISTRATION=%s\\n' "$REG_STATUS"
+else
+  printf 'NOVATEL_SIP_REGISTRATION=disabled\\n'
+fi
+printf 'INBOUND_ROUTE=unchanged\\nAI_ANSWERING=disabled\\n'
