@@ -168,7 +168,8 @@ body{background:radial-gradient(ellipse at 12% 0%,#e8edff 0,transparent 36%),var
 <div id="cnEnv" class="muted" hidden>این مقدارها از متغیرهای محیطی سرور آمده و از اینجا قابل تغییر نیست.</div>
 <div class="row"><label class="muted">آدرس API <input id="cnU" class="l" style="width:230px" aria-label="آدرس API"></label><label class="muted">tenant <input id="cnT" class="l" style="width:130px" aria-label="tenant"></label><label class="muted">شماره ادمین مرکز تلفن <input id="cnP" class="l" style="width:160px" aria-label="شماره ادمین مرکز تلفن"></label></div>
 <div class="row"><label class="muted">توکن API <input id="cnK" class="l" type="password" autocomplete="off" style="width:280px" aria-label="توکن API"></label><button id="cnSave">ذخیره</button><button id="cnTest" class="alt">آزمایش اتصال</button><span id="cnMsg" class="muted"></span></div>
-<div class="row"><span class="muted">آدرس Webhook برای نواتل: <code id="whU"></code></span></div>
+<div class="row"><span class="muted">آدرس پایه لینک اتصال در متاما: <code id="whU"></code></span></div>
+<div class="row"><span class="muted">مسیرهای رویداد: <code id="whPaths"></code></span></div>
 <div class="row"><span class="muted">کلید Webhook (هدر ApiKey): <code id="whK"></code></span><button id="whCopy" class="alt">کپی کلید</button><button id="whRot" class="alt">ساخت کلید جدید</button></div>
 <p class="muted">توکن API را نواتل به شما می‌دهد و پس از ذخیره دیگر نمایش داده نمی‌شود. با «ساخت کلید جدید»، کلید قبلی فوراً از کار می‌افتد و باید در نواتل هم عوض شود.</p></div>
 <h2 style="font-size:15px;margin-top:14px">نگهداری و حذف داده</h2>
@@ -404,7 +405,7 @@ async function loadConn(){const r=await api("/api/connection");if(!r.ok){$("#cnB
 $("#cnStat").textContent=n.configured?"تنظیم شده":"تنظیم نشده";$("#cnStat").className="chip "+(n.configured?"ok":"");
 const env=n.source==="env";$("#cnEnv").hidden=!env;for(const id of ["#cnU","#cnT","#cnP","#cnK","#cnSave"])$(id).disabled=env;
 if(!env){$("#cnU").value=n.baseUrl||"";$("#cnT").value=n.tenant||"";$("#cnP").value=n.adminPhone||"";$("#cnK").value="";$("#cnK").placeholder=n.tokenHint?"تنظیم شده "+n.tokenHint+" (برای تغییر، توکن جدید را بنویسید)":"توکن API"}
-$("#whU").textContent=location.origin+w.path;$("#whK").textContent=w.key||"(از متغیر محیطی سرور)";$("#whRot").disabled=w.source==="env";$("#whCopy").disabled=!w.key}
+$("#whU").textContent=w.baseUrl||location.origin;$("#whPaths").textContent=(w.paths||[w.path]).map(p=>location.origin+p).join(" · ");$("#whK").textContent=w.key||"(از متغیر محیطی سرور)";$("#whRot").disabled=w.source==="env";$("#whCopy").disabled=!w.key}
 $("#cnSave").onclick=async()=>{const body={baseUrl:$("#cnU").value.trim(),tenant:$("#cnT").value.trim(),adminPhone:$("#cnP").value.trim()};if($("#cnK").value.trim())body.token=$("#cnK").value.trim();
 const r=await api("/api/connection",{method:"PUT",body:JSON.stringify(body)});const j=await r.json();$("#cnMsg").textContent=r.ok?"ذخیره شد.":"ثبت نشد: "+j.error;if(r.ok)loadConn()};
 $("#cnTest").onclick=async()=>{const m=$("#cnMsg");m.textContent="…";const r=await api("/api/connection/test",{method:"POST"});const j=await r.json();
