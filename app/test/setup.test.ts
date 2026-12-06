@@ -117,6 +117,6 @@ test("environment values win: the dashboard cannot override them", async () => {
     const t = (await (await a.raw("/api/login", { method: "POST", body: JSON.stringify({ username: "root", password: PW }) })).json()).token as string;
     assert.equal((await a.raw("/api/connection/webhook-key", { method: "POST" }, t)).status, 409);
     const c = await (await a.raw("/api/connection", {}, t)).json();
-    assert.deepEqual([c.webhook.source, c.webhook.key], ["env", null]);
+    assert.deepEqual([c.webhook.source, c.webhook.key], ["env", "env-key-1234567890"]); // only the superadmin session can copy the active key
   } finally { a.done(); }
 });
