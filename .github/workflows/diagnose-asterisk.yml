@@ -43,6 +43,10 @@ jobs:
           echo "===== HOST ====="
           hostname
           date -Is
+          echo "===== IMAGE TRANSFER AND DISK ====="
+          df -h / /tmp 2>&1
+          stat -c 'ASTERISK_IMAGE_TRANSFER_FILE bytes=%s modified=%y' /tmp/callcenter-asterisk-image.tar.gz 2>&1 || true
+          ps -eo pid,etime,stat,comm,args | grep -E '[r]sync|[d]ocker load|[g]zip' | head -20 || true
           echo "===== CALLCENTER SERVICE ====="
           systemctl --no-pager --full status callcenter 2>&1 | tail -35
           echo "===== CALLCENTER HEALTH ====="
