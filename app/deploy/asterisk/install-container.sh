@@ -139,13 +139,29 @@ for module in chan_websocket res_http_websocket res_ari res_ari_channels res_ari
     || fail "Required Asterisk module is not loaded: $module"
 done
 
-ARI_USER="$(sed -n 's/^ASTERISK_ARI_USERNAME=//p' /opt/callcenter/.env | head -n1)"
-ARI_PASS="$(sed -n 's/^ASTERISK_ARI_PASSWORD=//p' /opt/callcenter/.env | head -n1)"
-ARI_JSON="$(curl --connect-timeout 2 --max-time 5 -fsS --user "$ARI_USER:$ARI_PASS" http://127.0.0.1:8088/ari/asterisk/info)" \
+ARI_NETRC="$(mktemp)"
+chmod 0600 "$ARI_NETRC"
+trap 'rm -f "$ARI_NETRC"' EXIT
+python3 - "$ARI_NETRC" /opt/callcenter/.env <<'PY'
+from pathlib import Path
+import sys
+values = {}
+for line in Path(sys.argv[2]).read_text(encoding="utf-8").splitlines():
+    if line and not line.lstrip().startswith("#") and "=" in line:
+        key, value = line.split("=", 1)
+        values[key.strip()] = value.strip()
+user = values.get("ASTERISK_ARI_USERNAME", "")
+password = values.get("ASTERISK_ARI_PASSWORD", "")
+if not user or not password or any(ch.isspace() or ch in '"' for ch in user + password):
+    raise SystemExit("ARI credential format is invalid")
+Path(sys.argv[1]).write_text(f"machine 127.0.0.1 login {user} password {password}\\n", encoding="utf-8")
+PY
+ARI_JSON="$(curl --connect-timeout 2 --max-time 5 -fsS --netrc-file "$ARI_NETRC" http://127.0.0.1:8088/ari/asterisk/info)" \
   || fail "Local ARI authentication or HTTP endpoint check failed."
-ARI_VERSION="$(printf '%s' "$ARI_JSON" | python3 -c 'import json,sys; print(json.load(sys.stdin)["system"]["version"])')"
-unset ARI_PASS ARI_JSON
-
+ARI_VERSION="$(printf '%s' "$ARI_JSON" | python3 -c 'import json,sys; print(json.load(sys.stdin)["system"]["version"])' )"
+unset ARI_JSON
+rm -f "$ARI_NETRC"
+trap - EXIT
 printf 'ASTERISK_CONTAINER=healthy\nASTERISK_VERSION=%s\n' "$ARI_VERSION"
 ss -ltn | grep -F '127.0.0.1:8088' >/dev/null || fail "ARI HTTP listener is not loopback-only."
 printf 'ARI_BIND=127.0.0.1:8088\n'
