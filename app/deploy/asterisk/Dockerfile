@@ -44,6 +44,11 @@ RUN set -eux; \
     make -j2; \
     make install; \
     make samples; \
+    test -s /usr/lib/asterisk/modules/chan_websocket.so; \
+    test -s /var/lib/asterisk/documentation/core-en_US.xml; \
+    install -d -m 0755 /usr/share/asterisk-documentation; \
+    cp -a /var/lib/asterisk/documentation/. /usr/share/asterisk-documentation/; \
+    test -s /usr/share/asterisk-documentation/core-en_US.xml; \
     test -s /usr/sbin/asterisk; \
     test -s /usr/lib/asterisk/modules/chan_websocket.so; \
     test -s /usr/lib/asterisk/modules/res_http_websocket.so; \
@@ -54,6 +59,9 @@ RUN set -eux; \
     test -s /usr/lib/asterisk/modules/res_srtp.so; \
     rm -rf /usr/src/asterisk-${ASTERISK_VERSION} /usr/src/asterisk.tar.gz /usr/src/asterisk.sha256
 
+COPY entrypoint.sh /usr/local/bin/asterisk-entrypoint
+RUN chmod 0755 /usr/local/bin/asterisk-entrypoint
+
 RUN groupadd --system --gid 10001 asterisk \
     && useradd --system --uid 10001 --gid 10001 --home-dir /var/lib/asterisk \
        --shell /usr/sbin/nologin asterisk \
@@ -63,4 +71,5 @@ RUN groupadd --system --gid 10001 asterisk \
 
 USER 10001:10001
 EXPOSE 8088/tcp
-CMD ["/usr/sbin/asterisk", "-f", "-C", "/etc/asterisk/asterisk.conf"]
+ENTRYPOINT ["/usr/local/bin/asterisk-entrypoint"]
+CMD ["-f", "-C", "/etc/asterisk/asterisk.conf"]
