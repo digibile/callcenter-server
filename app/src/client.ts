@@ -128,9 +128,9 @@ export class NovatelClient {
     return this.json("POST", "/cdr/api/v1/cdr/operator/stats", filter);
   }
 
-  /** POST /cdr/api/v1/cdr/canceled/noanswer/cumulative/{offset}. */
+  /** POST /api/v1/cdr/canceled/noanswer/cumulative/{offset}, exactly as documented (no /cdr prefix). */
   missedCalls(filter: MissedCallFilter, offset = 0): Promise<MissedCallResponse> {
-    return this.json("POST", `/cdr/api/v1/cdr/canceled/noanswer/cumulative/${offset}`, filter);
+    return this.json("POST", `/api/v1/cdr/canceled/noanswer/cumulative/${offset}`, filter);
   }
 
   /** POST /ipbx/api/v1/click2dial/dial. The response format is undocumented, so raw text is returned. */
