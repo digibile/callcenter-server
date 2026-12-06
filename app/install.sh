@@ -170,6 +170,13 @@ NOVATEL_TENANT=
 NOVATEL_ADMIN_PHONE=
 # Optional: comma-separated Novatel egress IPs allowed to call the webhook
 WEBHOOK_ALLOWED_IPS=
+# Optional Novatel IP Phone SIP registration. Keep disabled until the IP Phone account exists.
+NOVATEL_SIP_ENABLED=0
+NOVATEL_SIP_USERNAME=
+NOVATEL_SIP_PASSWORD=
+NOVATEL_SIP_DOMAIN=voice.navaphone.com
+NOVATEL_SIP_PORT=5062
+NOVATEL_SIP_TLS_METHOD=tlsv1_2
 # Live Asterisk AI answering is disabled until Novatel confirms the DID route.
 ASTERISK_AI_ENABLED=0
 ASTERISK_INBOUND_ROUTE_CONFIRMED=0
