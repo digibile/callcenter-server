@@ -37,10 +37,11 @@ test("upstream HTTP errors expose safe origin and request metadata without respo
   });
 });
 
-test("missed calls path includes the documented /cdr prefix", async () => {
+test("missed calls uses the exact documented path without /cdr prefix and raw JWT authorization", async () => {
   const { calls, f } = fake([json({ TotalCount: [], Data: [] })]);
   await mkClient(f).missedCalls({ from_date: "a", to_date: "b" }, 20);
-  assert.equal(calls[0].url, "https://matama-net.ir/cdr/api/v1/cdr/canceled/noanswer/cumulative/20");
+  assert.equal(calls[0].url, "https://matama-net.ir/api/v1/cdr/canceled/noanswer/cumulative/20");
+  assert.equal((calls[0].init.headers as Record<string, string>).Authorization, "TKN");
 });
 test("click2dial body", async () => {
   const { calls, f } = fake([new Response("ok")]);
