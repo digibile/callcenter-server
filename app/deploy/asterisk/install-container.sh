@@ -119,6 +119,11 @@ done
 chmod 0700 "$ROOT"
 chmod 0600 /opt/callcenter/.env
 
+# The deployment workflow transfers the exact CI-built image. Never fall back
+# to an implicit registry pull or an unreviewed host-side build.
+docker image inspect callcenter-asterisk:22.12.0 >/dev/null 2>&1 \
+  || fail "CI-built Asterisk image callcenter-asterisk:22.12.0 is not loaded."
+
 cd "$ROOT"
 docker compose -p callcenter-asterisk -f compose.yaml up -d
 
