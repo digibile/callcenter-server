@@ -108,6 +108,10 @@ body{background:radial-gradient(ellipse at 12% 0%,#e8edff 0,transparent 36%),var
 <div class="stat"><span class="muted">میانگین انتظار (ثانیه)</span><b id="nWait">—</b></div>
 <div class="stat"><span class="muted">میانگین مکالمه (ثانیه)</span><b id="nTalk">—</b></div></div></section>
 <section><h2>تماس‌ها</h2><div class="sc"><table><thead><tr><th>شروع</th><th>مبدأ</th><th>مقصد</th><th>جهت</th><th>مشتری</th><th>اپراتور</th><th>نتیجه</th><th>انتظار</th><th>مکالمه</th><th>ضبط</th></tr></thead><tbody id="calls"></tbody></table></div><p id="noCalls" class="muted">هنوز رویدادی از نواتل نرسیده است.</p><audio id="aud" controls hidden></audio></section>
+<section><h2>آرشیو سوابق قدیمی متاما</h2>
+<p class="muted">این بخش پاسخ خام CDR را بایگانی و نمایش می‌دهد. تا زمان تأیید ساختار واقعی پاسخ متاما، داده‌های اینجا هنوز به ردیف‌های تماس استاندارد تبدیل نشده‌اند.</p>
+<div class="row"><label>از تاریخ <input id="cdrFrom" type="date" aria-label="از تاریخ سوابق"></label><label>تا تاریخ <input id="cdrTo" type="date" aria-label="تا تاریخ سوابق"></label><label>Offsetها <input id="cdrOffsets" value="0" style="width:130px" aria-label="Offsetها"></label><button id="cdrSync">دریافت و بایگانی</button><button id="cdrReload" class="alt">نمایش آرشیو</button><span id="cdrMsg" class="muted" role="status"></span></div>
+<div id="cdrPages" class="sc" style="margin-top:12px"></div></section>
 <section><h2>وظایف پیگیری (تماس‌های بی‌پاسخ ورودی)</h2><div class="sc"><table><thead><tr><th>شماره مشتری</th><th>خط</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody id="tasks"></tbody></table></div><p id="noTasks" class="muted">وظیفه‌ای نیست.</p></section>
 <section><h2>تماس‌های ازدست‌رفته امروز (API متاما)</h2><div class="row"><button id="bMiss" class="alt">دریافت</button><span id="mMsg" class="muted"></span></div><div class="sc"><table id="mT" hidden><thead><tr><th>شماره</th><th>خط</th><th>صف</th><th>علت</th><th>زمان</th></tr></thead><tbody></tbody></table></div></section>
 <section><h2>صندوق صوتی متاما</h2><div class="row"><button id="bVm" class="alt">دریافت صندوق‌ها</button><span id="vmMsg" class="muted"></span></div><div class="sc"><table id="vmT" hidden><thead><tr><th>شناسه صندوق</th><th>وضعیت</th><th>ایمیل</th><th>پیام‌ها</th></tr></thead><tbody></tbody></table></div><div class="sc"><table id="vmMT" hidden><thead><tr><th>تماس‌گیرنده</th><th>نام</th><th>زمان</th><th>مدت (ثانیه)</th></tr></thead><tbody></tbody></table></div></section>
@@ -232,6 +236,23 @@ chip($("#stNov"),s.novatelConfigured?"API متاما: پیکربندی شده (�
 chip($("#stHook"),s.webhookEvents?"Webhook: "+s.webhookEvents.toLocaleString("fa-IR")+" رویداد":"Webhook: هنوز رویدادی نرسیده",s.webhookEvents?"ok":"");
 $("#stStore").textContent=s.storage==="sqlite"?"ذخیره‌سازی: دائمی (SQLite)؛ با راه‌اندازی دوباره از بین نمی‌رود.":"ذخیره‌سازی: فقط حافظه؛ با راه‌اندازی دوباره پاک می‌شود.";
 $("#stInfo").textContent=s.lastEventAt?"آخرین رویداد: "+tm(s.lastEventAt):""}
+async function loadCdrArchive(){
+ const box=$("#cdrPages");box.textContent="در حال خواندن آرشیو…";
+ const from=$("#cdrFrom").value,to=$("#cdrTo").value;
+ const q=from&&to?"?from="+encodeURIComponent(from)+"&to="+encodeURIComponent(to):"";
+ try{
+  const r=await api("/api/cdr/history"+q),j=await r.json();
+  if(!r.ok)throw new Error(j.error||"دریافت آرشیو ناموفق بود");
+  box.innerHTML="";
+  if(!j.pages.length){box.textContent="هنوز صفحه‌ای از CDR بایگانی نشده است.";return}
+  for(const page of j.pages){
+   const details=document.createElement("details");details.style.cssText="border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0";
+   const summary=document.createElement("summary");summary.textContent=page.source+" | offset "+page.offset+" | "+page.from+" تا "+page.to+" | "+tm(page.fetchedAt);details.append(summary);
+   const pre=document.createElement("pre");pre.style.cssText="white-space:pre-wrap;overflow-wrap:anywhere;direction:ltr;text-align:left;max-height:420px;overflow:auto;font-size:12px";pre.textContent=JSON.stringify(page.payload,null,2);details.append(pre);box.append(details)
+  }
+  $("#cdrMsg").textContent=j.count.toLocaleString("fa-IR")+" صفحه خام بایگانی‌شده";
+ }catch(e){box.textContent="";$("#cdrMsg").textContent=e.message}
+}
 async function loadCalls(){const {calls}=await(await api("/api/calls")).json();const tb=$("#calls");tb.innerHTML="";
 $("#noCalls").hidden=calls.length>0;
 let ans=0,miss=0,w=[],t=[];
@@ -275,7 +296,7 @@ async function start(){
 try{const me=await(await api("/api/me")).json();if(me.user.role==="operator"){location.href="/panel";return}
 $("#login").hidden=true;$("#app").hidden=false;
 PERMS=me.permissions;$("#bVm").closest("section").hidden=!can("recordings.listen");$("#who").textContent=me.user.displayName+" ("+RL[me.user.role]+")";
-const need={"عیب‌یابی و گزارش پشتیبانی":"settings.view","دانش و پاسخ‌های تأییدشده":"kb.view","کتابخانه صوتی":"audio.view","اپراتورهای هوش مصنوعی":"operators.view","شماره‌گیری":"click2dial","کاربران و نقش‌ها":"users.manage","تیم و حضور":"operators.view","گزارش عملکرد":"reports.view","تنظیمات":"settings.view","شبیه‌ساز گفتگوی اپراتور هوشمند":"ai.decide","گزارش فعالیت‌ها":"audit.view"};
+const need={"عیب‌یابی و گزارش پشتیبانی":"settings.view","دانش و پاسخ‌های تأییدشده":"kb.view","کتابخانه صوتی":"audio.view","اپراتورهای هوش مصنوعی":"operators.view","شماره‌گیری":"click2dial","کاربران و نقش‌ها":"users.manage","تیم و حضور":"operators.view","گزارش عملکرد":"reports.view","تنظیمات":"settings.view","شبیه‌ساز گفتگوی اپراتور هوشمند":"ai.decide","گزارش فعالیت‌ها":"audit.view","آرشیو سوابق قدیمی متاما":"settings.manage"};
 
 document.querySelectorAll("#app section").forEach(s=>{const h=s.querySelector("h2");if(h&&need[h.textContent]&&!can(need[h.textContent]))s.hidden=true});
 await Promise.all([refresh(),loadOps(),loadKb(),loadAudio(),...(can("users.manage")?[loadUsers()]:[]),...(can("reports.view")?[fillReportOps(),loadReport()]:[]),...(can("settings.view")?[loadSettings()]:[]),...(can("settings.manage")?[loadConn()]:[]),...(can("audit.view")?[loadAudit()]:[]),...(can("ai.decide")?[fillSim()]:[])]);stream()}catch(e){console.error("Dashboard initialization failed",e);if($("#app").hidden){$("#login").hidden=false;$("#lerr").textContent="اتصال یا بارگذاری پنل ناموفق بود. صفحه را تازه‌سازی کنید و دوباره وارد شوید."}else{$("#stInfo").textContent="بخشی از اطلاعات پنل بارگذاری نشد؛ صفحه را تازه‌سازی کنید."}}}
@@ -283,6 +304,17 @@ $("#togglePw").onclick=()=>{const shown=$("#p").type==="text";$("#p").type=shown
 $("#captchaRefresh").onclick=refreshCaptcha;
 $("#go").onclick=async()=>{const r=await fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:$("#u").value.trim(),password:$("#p").value,captchaId,captcha:$("#captchaInput").value.trim()})});
 if(r.ok){const j=await r.json();TOKEN=j.token;sessionStorage.setItem("cc-token",TOKEN);$("#p").value="";start()}else{$("#lerr").textContent=r.status===429?"تلاش بیش از حد؛ کمی بعد دوباره امتحان کنید.":r.status===400?"کد امنیتی اشتباه یا منقضی شده است.":"نام کاربری یا رمز نادرست است.";refreshCaptcha()}};
+$("#cdrReload").onclick=loadCdrArchive;
+$("#cdrSync").onclick=async()=>{
+ const from=$("#cdrFrom").value,to=$("#cdrTo").value,raw=$("#cdrOffsets").value.trim();
+ const offsets=raw.split(",").map(x=>Number(x.trim()));
+ if(!from||!to||from>to||!raw||offsets.some(x=>!Number.isSafeInteger(x)||x<0)||new Set(offsets).size!==offsets.length){$("#cdrMsg").textContent="تاریخ‌ها و فهرست Offset معتبر وارد کنید.";return}
+ const b=$("#cdrSync");b.disabled=true;$("#cdrMsg").textContent="در حال دریافت از متاما…";
+ try{const r=await api("/api/cdr/sync",{method:"POST",body:JSON.stringify({from,to,offsets})}),j=await r.json();
+  $("#cdrMsg").textContent=r.ok?(j.savedPages+" صفحه ذخیره شد؛ "+j.failedPages+" خطا"):(j.error||"همگام‌سازی ناموفق بود");
+  await loadCdrArchive()
+ }catch(e){$("#cdrMsg").textContent=e.message}finally{b.disabled=false}
+};
 $("#out").onclick=async()=>{try{await api("/api/logout",{method:"POST"})}catch(e){}logout()};
 
 const CAT={greeting:"خوشامدگویی",org_intro:"معرفی سازمان",services_intro:"معرفی خدمات",loan_terms:"شرایط تسهیلات",required_documents:"مدارک موردنیاز",faq:"پاسخ به سؤالات پرتکرار",announcement:"اطلاع‌رسانی",hold:"انتظار تماس",closing:"پایان مکالمه",out_of_hours:"خارج از ساعات کاری",campaign:"پیام‌های اختصاصی کمپین‌ها"};
@@ -413,7 +445,7 @@ $("#cnSave").onclick=async()=>{const body={baseUrl:$("#cnU").value.trim(),tenant
 const r=await api("/api/connection",{method:"PUT",body:JSON.stringify(body)});const j=await r.json();$("#cnMsg").textContent=r.ok?"ذخیره شد.":"ثبت نشد: "+j.error;if(r.ok)loadConn()};
 $("#cnTest").onclick=async()=>{const m=$("#cnMsg");m.textContent="…";const r=await api("/api/connection/test",{method:"POST"});const j=await r.json();
 if(r.status===503){m.textContent="ابتدا نشانی، tenant و توکن متاما را ذخیره کنید."}
-else if(j.ok){m.textContent="اتصال به متاما برقرار است."}
+else if(j.ok){m.textContent="اتصال متاما برقرار است؛ مسیرهای CDR و CDR کامل هر دو پاسخ موفق داده‌اند."}
 else {const d=j.diagnostic||{};const parts=[];
 if(d.status===400)parts.push("متاما پاسخ «Missing or malformed JWT» داده است؛ مقدار فعلی NOVATEL_API_TOKEN توکن معتبر JWT حساب ادمین مرکز تلفن نیست یا اشتباه وارد شده است. توکن تازه را از متاما بگیرید، بدون Bearer و جدا از کلید Webhook ثبت کنید");
 else if(d.status===401)parts.push("متاما توکن فعلی را نامعتبر یا منقضی تشخیص داد؛ توکن تازه لازم است");

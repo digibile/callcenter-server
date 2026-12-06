@@ -69,7 +69,7 @@ test("before setup the webhook refuses everything (no key exists yet)", async ()
 
 test("connection settings: admin only, token never returned, validation, rotate key, test against a fake Novatel", async () => {
   const calls: string[] = [];
-  const fakeFetch = (async (url: string) => { calls.push(url); return url.includes("noanswer") || url.includes("cdrLogs") ? new Response(JSON.stringify({ TotalCount: [], Data: [] })) : new Response("{}", { status: 404 }); }) as typeof fetch;
+  const fakeFetch = (async (url: string) => { calls.push(url); return url.includes("noanswer") || url.includes("cdrLogs") || url.includes("cdrFullLogs") ? new Response(JSON.stringify({ TotalCount: [], Data: [] })) : new Response("{}", { status: 404 }); }) as typeof fetch;
   const a = await boot({ novatelFetch: fakeFetch });
   try {
     const token = a.setupToken()!;
@@ -96,7 +96,7 @@ test("connection settings: admin only, token never returned, validation, rotate 
     assert.ok(!JSON.stringify(c1).includes("SECRET-TOKEN"), "the token is never sent back");
     assert.equal((await put({ tenant: "t2" })).status, 200); // omitting the token keeps the saved one
     assert.equal((await (await a.raw("/api/connection", {}, t)).json()).novatel.tokenHint, "••••1234");
-    assert.deepEqual(await (await a.raw("/api/connection/test", { method: "POST" }, t)).json(), { ok: true });
+    assert.deepEqual(await (await a.raw("/api/connection/test", { method: "POST" }, t)).json(), { ok: true, checks: { cdrLogs: true, cdrFullLogs: true } });
     assert.ok(calls.some((u) => u.startsWith("https://novatel.test/cdr/api/v2/cdr/cdrLogs/t2/0")));
     assert.equal((await a.raw("/api/missed", {}, t)).status, 200); // saved connection is live without a restart
     assert.equal((await (await a.raw("/api/status", {}, t)).json()).clickToDialConfigured, true);

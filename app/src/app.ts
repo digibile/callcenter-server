@@ -70,8 +70,8 @@ export function createApp(cfg: AppConfig): { server: Server; store: AppStore; pu
     // Earlier production diagnostics confirmed matama-net.ir as the API origin.
     const rawBaseUrl = String(c.baseUrl ?? "").replace(/\/+$/, "");
     const baseUrl = rawBaseUrl.toLowerCase() === "https://parskalas.ir" ? "https://matama-net.ir" : rawBaseUrl;
-    // Matama support confirmed the tenant domain; migrate the previously stored numeric tenant transparently.
-    const tenant = !c.tenant || c.tenant === "982153467" ? "matama.sgas.ir" : c.tenant;
+    // Preserve the tenant identifier configured by the account owner; numeric tenant IDs are valid configuration values.
+    const tenant = c.tenant || "matama.sgas.ir";
     const migrated = { ...c, baseUrl: baseUrl || "https://matama-net.ir", tenant };
     if (migrated.baseUrl !== c.baseUrl || migrated.tenant !== c.tenant) store.settingSet("novatel", migrated);
     return migrated;
@@ -642,11 +642,15 @@ export function createApp(cfg: AppConfig): { server: Server; store: AppStore; pu
         }
         const n = new Date();
         try {
-          await nv0.cdrLogs({ from_date: `${stamp(n).slice(0, 10)} 00:00:00`, to_date: stamp(n) }, 0);
+          const filter = { from_date: `${stamp(n).slice(0, 10)} 00:00:00`, to_date: stamp(n) };
+          // Verify both documented history endpoints. This is a connectivity check only:
+          // response schemas are not assumed and no provider data is imported here.
+          await nv0.cdrLogs(filter, 0);
+          await nv0.cdrFullLogs(filter, 0);
           const origin = new URL(storedConn()?.baseUrl ?? "https://matama-net.ir").origin;
-          log(user, "matama.connection.test", { ok: true, origin, tenantConfigured: Boolean(storedConn()?.tenant) });
-          console.info("[matama-connection-test] success", JSON.stringify({ origin, tenantConfigured: Boolean(storedConn()?.tenant) }));
-          return json(res, 200, { ok: true });
+          log(user, "matama.connection.test", { ok: true, origin, tenantConfigured: Boolean(storedConn()?.tenant), checks: ["cdrLogs", "cdrFullLogs"] });
+          console.info("[matama-connection-test] success", JSON.stringify({ origin, tenantConfigured: Boolean(storedConn()?.tenant), checks: ["cdrLogs", "cdrFullLogs"] }));
+          return json(res, 200, { ok: true, checks: { cdrLogs: true, cdrFullLogs: true } });
         } catch (e) {
           const httpError = e instanceof NovatelApiError;
           const detail = {
@@ -715,6 +719,55 @@ export function createApp(cfg: AppConfig): { server: Server; store: AppStore; pu
         });
       }
 
+      if (req.method === "GET" && path === "/api/cdr/history") {
+        if (!must("settings.manage")) return;
+        const from = url.searchParams.get("from") ?? undefined;
+        const to = url.searchParams.get("to") ?? undefined;
+        const validDate = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v + "T00:00:00Z").toISOString().slice(0, 10) === v;
+        if ((from || to) && (!validDate(from) || !validDate(to) || from! > to!)) return json(res, 400, { error: "from and to must be valid YYYY-MM-DD dates" });
+        const pages = store.cdrPageList(from, to);
+        log(user, "matama.cdr.history.view", { pages: pages.length, rangeFiltered: Boolean(from && to) });
+        return json(res, 200, { pages, count: pages.length, schemaStatus: "raw_payload_preserved_unmapped" });
+      }
+      // ---- Matama CDR archive: preserve provider payloads until the real schema is verified ----
+      if (req.method === "POST" && path === "/api/cdr/sync") {
+        if (!must("settings.manage")) return;
+        const cdrClient = novatel();
+        if (!cdrClient) return json(res, 503, { error: "not_connected", detail: "the Novatel connection is not configured (Settings > Novatel connection)" });
+        const b = (await readBody(req)) as { from?: string; to?: string; offsets?: number[] } | null;
+        const validDate = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v + "T00:00:00Z").toISOString().slice(0, 10) === v;
+        if (!b || !validDate(b.from) || !validDate(b.to) || b.from! > b.to! || (Date.parse(b.to!)-Date.parse(b.from!))/86_400_000 > 366) {
+          return json(res, 400, { error: "invalid range (YYYY-MM-DD, maximum 366 days)" });
+        }
+        const offsets = b.offsets === undefined ? [0] : b.offsets;
+        if (!Array.isArray(offsets) || offsets.length < 1 || offsets.length > 20 || offsets.some((x) => !Number.isSafeInteger(x) || x < 0 || x > 100000) || new Set(offsets).size !== offsets.length) {
+          return json(res, 400, { error: "offsets must contain 1-20 unique non-negative integers" });
+        }
+        const filter = { from_date: b.from + " 00:00:00", to_date: b.to + " 23:59:59" };
+        const fetched: Array<{ source: "cdrLogs" | "cdrFullLogs"; offset: number }> = [];
+        const failures: Array<{ source: "cdrLogs" | "cdrFullLogs"; offset: number; status: number | null }> = [];
+        for (const source of ["cdrLogs", "cdrFullLogs"] as const) {
+          for (const offset of offsets) {
+            try {
+              const payload = source === "cdrLogs" ? await cdrClient.cdrLogs(filter, offset) : await cdrClient.cdrFullLogs(filter, offset);
+              store.cdrPageSave({ source, from: b.from!, to: b.to!, offset, payload });
+              fetched.push({ source, offset });
+            } catch (e) {
+              failures.push({ source, offset, status: e instanceof NovatelApiError ? e.status : null });
+            }
+          }
+        }
+        log(user, "matama.cdr.sync", { from: b.from, to: b.to, offsets, savedPages: fetched.length, failedPages: failures.length });
+        return json(res, failures.length && !fetched.length ? 502 : 200, {
+          ok: failures.length === 0,
+          range: { from: b.from, to: b.to },
+          savedPages: fetched.length,
+          failedPages: failures.length,
+          fetched,
+          failures,
+          schemaStatus: "raw_payload_preserved_unmapped",
+        });
+      }
       // ---- Novatel-backed ----
       const nv = novatel();
       if (!nv) return json(res, 503, { error: "not_connected", detail: "the Novatel connection is not configured (Settings > Novatel connection)" });

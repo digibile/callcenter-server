@@ -62,6 +62,8 @@ export interface AppStore extends EventStore {
   noteAdd(n: Omit<CallNote, "id" | "at" | "userName">): CallNote;
   notesForCall(callKey: string): CallNote[];
   notesForCustomer(customerId: string): CallNote[];
+  cdrPageSave(page: { source: "cdrLogs" | "cdrFullLogs"; from: string; to: string; offset: number; payload: unknown }): void;
+  cdrPageList(from?: string, to?: string): Array<{ source: "cdrLogs" | "cdrFullLogs"; from: string; to: string; offset: number; fetchedAt: string; payload: unknown }>;
 }
 
 const reviveEvent = (j: string): StoredEvent => {
@@ -94,6 +96,16 @@ export class SqliteStore implements AppStore {
       CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY AUTOINCREMENT, call_key TEXT NOT NULL, customer_id TEXT, user_id TEXT NOT NULL, user_name TEXT NOT NULL, text TEXT NOT NULL, outcome TEXT NOT NULL, at TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS idx_notes_call ON notes(call_key);
       CREATE INDEX IF NOT EXISTS idx_notes_customer ON notes(customer_id);
+      CREATE TABLE IF NOT EXISTS cdr_pages (
+        source TEXT NOT NULL CHECK (source IN ('cdrLogs', 'cdrFullLogs')),
+        range_from TEXT NOT NULL,
+        range_to TEXT NOT NULL,
+        offset INTEGER NOT NULL CHECK (offset >= 0),
+        payload TEXT NOT NULL,
+        fetched_at TEXT NOT NULL,
+        PRIMARY KEY (source, range_from, range_to, offset)
+      );
+      CREATE INDEX IF NOT EXISTS idx_cdr_pages_range ON cdr_pages(range_from, range_to, fetched_at);
     `);
   }
   private all<T>(sql: string, ...p: any[]): T[] { return this.db.prepare(sql).all(...p) as T[]; }
@@ -242,6 +254,25 @@ export class SqliteStore implements AppStore {
   private noteRow(r: any): CallNote { return { id: Number(r.id), callKey: r.call_key, customerId: r.customer_id, userId: r.user_id, userName: r.user_name, text: r.text, outcome: r.outcome, at: r.at }; }
   notesForCall(k: string) { return this.all<any>("SELECT * FROM notes WHERE call_key = ? ORDER BY id", k).map((r) => this.noteRow(r)); }
   notesForCustomer(id: string) { return this.all<any>("SELECT * FROM notes WHERE customer_id = ? ORDER BY id DESC LIMIT 100", id).map((r) => this.noteRow(r)); }
+  cdrPageSave(page: { source: "cdrLogs" | "cdrFullLogs"; from: string; to: string; offset: number; payload: unknown }) {
+    this.run(
+      "INSERT OR REPLACE INTO cdr_pages (source, range_from, range_to, offset, payload, fetched_at) VALUES (?, ?, ?, ?, ?, ?)",
+      page.source, page.from, page.to, page.offset, JSON.stringify(page.payload), new Date().toISOString(),
+    );
+  }
+  cdrPageList(from?: string, to?: string) {
+    const rows = from && to
+      ? this.all<any>("SELECT * FROM cdr_pages WHERE range_to >= ? AND range_from <= ? ORDER BY range_from, range_to, source, offset", from, to)
+      : this.all<any>("SELECT * FROM cdr_pages ORDER BY fetched_at DESC LIMIT 100");
+    return rows.map((r) => ({
+      source: r.source as "cdrLogs" | "cdrFullLogs",
+      from: r.range_from,
+      to: r.range_to,
+      offset: Number(r.offset),
+      fetchedAt: r.fetched_at,
+      payload: JSON.parse(r.payload) as unknown,
+    }));
+  }
   settingGet(key: string) { const r = this.one<{ doc: string }>("SELECT doc FROM settings WHERE key = ?", key); return r ? JSON.parse(r.doc) : null; }
   settingSet(key: string, value: unknown) { this.run("INSERT OR REPLACE INTO settings (key, doc) VALUES (?, ?)", key, JSON.stringify(value)); }
   settingDelete(key: string) { this.run("DELETE FROM settings WHERE key = ?", key); }

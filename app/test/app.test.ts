@@ -1,3 +1,15 @@
+test("connection test verifies both documented CDR history endpoints without importing guessed schemas", async () => {
+  const a = await bootApp({ novatel: true });
+  try {
+    const admin = await a.as("root");
+    const response = await admin("/api/connection/test", { method: "POST" });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ok: true, checks: { cdrLogs: true, cdrFullLogs: true } });
+    assert.ok(a.seen.some((x) => x.url.includes("/cdr/api/v2/cdr/cdrLogs/")));
+    assert.ok(a.seen.some((x) => x.url.includes("/cdr/api/v2/cdr/cdrFullLogs/")));
+  } finally { a.done(); }
+});
+
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { bootApp, ev } from "./helpers.ts";
@@ -148,7 +160,7 @@ test("superadmin can copy the active environment webhook key; other roles cannot
   } finally { a.done(); }
 });
 
-test("stored legacy webhook URL is migrated to the Matama API origin and tenant domain", async () => {
+test("stored webhook URL is migrated to the Matama API origin while preserving the configured tenant ID", async () => {
   const { MemoryStore } = await import("../src/store.ts");
   const store = new MemoryStore();
   store.settingSet("novatel", {
@@ -162,9 +174,9 @@ test("stored legacy webhook URL is migrated to the Matama API origin and tenant 
     const admin = await a.as("root");
     const connection = await (await admin("/api/connection")).json() as any;
     assert.equal(connection.novatel.baseUrl, "https://matama-net.ir");
-    assert.equal(connection.novatel.tenant, "matama.sgas.ir");
+    assert.equal(connection.novatel.tenant, "982153467");
     assert.equal(store.settingGet("novatel")?.baseUrl, "https://matama-net.ir");
-    assert.equal(store.settingGet("novatel")?.tenant, "matama.sgas.ir");
+    assert.equal(store.settingGet("novatel")?.tenant, "982153467");
     const rejected = await admin("/api/connection", { method: "PUT", body: JSON.stringify({
       baseUrl: "https://parskalas.ir", tenant: "matama.sgas.ir", adminPhone: "989127070757",
     }) });
@@ -208,7 +220,7 @@ test("Matama 404 diagnostics are visible in the admin response and persistent au
     assert.equal(result.ok, false);
     assert.equal(result.status, 404);
     assert.equal(result.diagnostic.origin, "https://matama-net.ir");
-    assert.equal(result.diagnostic.endpoint, "/cdr/api/v2/cdr/cdrLogs/matama.sgas.ir/0");
+    assert.equal(result.diagnostic.endpoint, "/cdr/api/v2/cdr/cdrLogs/982153467/0");
     assert.equal(result.diagnostic.requestId, "matama-req-404");
     assert.equal(result.diagnostic.tenantConfigured, true);
     assert.equal(JSON.stringify(result).includes("PRIVATE_PROVIDER_BODY"), false);
@@ -270,5 +282,47 @@ test("pages are served", async () => {
       assert.equal(r.status, 200);
       assert.match(r.headers.get("content-security-policy") ?? "", /default-src 'self'/);
     }
+  } finally { a.done(); }
+});
+
+
+test("Matama CDR sync preserves unknown provider payloads and is restricted to settings admins", async () => {
+  const requests: string[] = [];
+  const a = await bootApp({ extra: {
+    novatelFetch: (async (url: string | URL | Request) => {
+      requests.push(String(url));
+      return new Response(JSON.stringify({ opaqueProviderEnvelope: [{ providerField: "kept-as-is" }] }), {
+        status: 200, headers: { "content-type": "application/json" },
+      });
+    }) as typeof fetch,
+  } });
+  try {
+    const admin = await a.as("root");
+    await admin("/api/connection", { method: "PUT", body: JSON.stringify({
+      baseUrl: "https://matama-net.ir", tenant: "tenant-a", adminPhone: "982100000000", token: "test-token-value",
+    }) });
+    const invalid = await admin("/api/cdr/sync", { method: "POST", body: JSON.stringify({ from: "2026-02-31", to: "2026-03-01" }) });
+    assert.equal(invalid.status, 400);
+    const synced = await admin("/api/cdr/sync", { method: "POST", body: JSON.stringify({ from: "2026-12-01", to: "2026-12-02", offsets: [0, 25] }) });
+    assert.equal(synced.status, 200);
+    const result = await synced.json() as any;
+    assert.equal(result.ok, true);
+    assert.equal(result.savedPages, 4);
+    assert.equal(result.schemaStatus, "raw_payload_preserved_unmapped");
+    assert.equal(requests.length, 4);
+    const repeated = await admin("/api/cdr/sync", { method: "POST", body: JSON.stringify({ from: "2026-12-01", to: "2026-12-02", offsets: [0, 25] }) });
+    assert.equal(repeated.status, 200);
+    assert.equal((await repeated.json() as any).savedPages, 4);
+    const overlappingRange = await admin("/api/cdr/history?from=2026-12-02&to=2026-12-03");
+    assert.equal((await overlappingRange.json() as any).count, 4);
+    const history = await admin("/api/cdr/history?from=2026-12-01&to=2026-12-02");
+    assert.equal(history.status, 200);
+    const pages = await history.json() as any;
+    assert.equal(pages.count, 4);
+    assert.deepEqual(pages.pages[0].payload, { opaqueProviderEnvelope: [{ providerField: "kept-as-is" }] });
+    a.addUser("supervisor1", "supervisor");
+    const supervisor = await a.as("supervisor1");
+    assert.equal((await supervisor("/api/cdr/history")).status, 403);
+    assert.equal((await supervisor("/api/cdr/sync", { method: "POST", body: JSON.stringify({ from: "2026-12-01", to: "2026-12-02" }) })).status, 403);
   } finally { a.done(); }
 });
