@@ -63,7 +63,12 @@ export function createApp(cfg: AppConfig): { server: Server; store: AppStore; pu
   const hook = new WebhookProcessor({ apiKey: getWebhookKey, allowedIps: cfg.webhook?.allowedIps }, store);
   // Novatel connection: environment first, otherwise what the admin saved in the dashboard
   type Conn = { baseUrl: string; token: string; tenant: string; adminPhone: string };
-  const storedConn = () => store.settingGet("novatel") as Conn | null;
+  const storedConn = (): Conn | null => {
+    const c = store.settingGet("novatel") as Conn | null;
+    if (!c) return null;
+    // Matama support confirmed the tenant domain; migrate the previously stored numeric tenant transparently.
+    return { ...c, tenant: !c.tenant || c.tenant === "982153467" ? "matama.sgas.ir" : c.tenant };
+  };
   let cachedNv: { sig: string; client: NovatelClient } | null = null;
   const novatel = (): NovatelClient | null => {
     if (cfg.novatel) return cfg.novatel;
