@@ -72,13 +72,15 @@ const bearerFetch = async (url, init = {}) => {
 };
 const bearerClient = new NovatelClient({ baseUrl, token, tenant, timeoutMs: 12000, maxRetries: 0, fetchImpl: bearerFetch });
 const origin = new URL(baseUrl).origin;
+const tenantDomainClient = new NovatelClient({ baseUrl: "https://matama.sgas.ir", token, tenant, timeoutMs: 12000, maxRetries: 0, fetchImpl: rawFetch });
 const probes = [
   { name: "missedCalls", endpoint: "/cdr/api/v1/cdr/canceled/noanswer/cumulative/0", run: () => client.missedCalls(filter, 0) },
   { name: "cdrLogs", endpoint: `/cdr/api/v2/cdr/cdrLogs/${encodeURIComponent(tenant)}/0`, run: () => client.cdrLogs(filter, 0) },
   { name: "cdrFullLogs", endpoint: `/cdr/api/v2/cdr/cdrFullLogs/${encodeURIComponent(tenant)}/0`, run: () => client.cdrFullLogs(filter, 0) },
   { name: "operatorStats", endpoint: "/cdr/api/v1/cdr/operator/stats", run: () => client.operatorStats({ from_date: filter.from_date, to_date: filter.to_date }) },
+  { name: "tenantDomainOriginCdrLogs", endpoint: `/cdr/api/v2/cdr/cdrLogs/${encodeURIComponent(tenant)}/0`, origin: "https://matama.sgas.ir", run: () => tenantDomainClient.cdrLogs(filter, 0) },
   { name: "cdrLogsBearer", endpoint: `/cdr/api/v2/cdr/cdrLogs/${encodeURIComponent(tenant)}/0`, auth: "Bearer", run: () => bearerClient.cdrLogs(filter, 0) },
-  { name: "missedCallsBearer", endpoint: "/api/v1/cdr/canceled/noanswer/cumulative/0", auth: "Bearer", run: () => bearerClient.missedCalls(filter, 0) },
+  { name: "missedCallsBearer", endpoint: "/cdr/api/v1/cdr/canceled/noanswer/cumulative/0", auth: "Bearer", run: () => bearerClient.missedCalls(filter, 0) },
 ];
 const shape = value => {
   if (Array.isArray(value)) return { kind: "array", count: value.length, firstItemKeys: value[0] && typeof value[0] === "object" ? Object.keys(value[0]).slice(0, 30) : [] };
@@ -98,11 +100,11 @@ for (const probe of probes) {
   let result;
   try {
     const value = await probe.run();
-    result = { name: probe.name, ok: true, endpoint: probe.endpoint, origin, ...responseMeta, shape: shape(value) };
+    result = { name: probe.name, ok: true, endpoint: probe.endpoint, origin: probe.origin || origin, ...responseMeta, shape: shape(value) };
   } catch (error) {
     const http = error instanceof NovatelApiError;
     result = {
-      name: probe.name, ok: false, endpoint: probe.endpoint, origin, auth: probe.auth || "raw",
+      name: probe.name, ok: false, endpoint: probe.endpoint, origin: probe.origin || origin, auth: probe.auth || "raw",
       status: http ? error.status : responseMeta.status || null,
       contentType: http ? error.contentType : responseMeta.contentType || null,
       requestId: http ? error.requestId : responseMeta.requestId || null,
