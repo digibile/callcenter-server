@@ -220,6 +220,28 @@ test("Matama 404 diagnostics are visible in the admin response and persistent au
   } finally { a.done(); }
 });
 
+test("voicemail boxes and messages are available only to recording-authorized users and audited", async () => {
+  const a = await bootApp({ novatel: true });
+  try {
+    a.addUser("op1", "operator");
+    a.addUser("sup", "supervisor");
+    const op = await a.as("op1"), sup = await a.as("sup");
+    assert.equal((await op("/api/voicemail")).status, 403);
+    const boxes = await sup("/api/voicemail");
+    assert.equal(boxes.status, 200);
+    assert.equal((await boxes.json() as any).boxes[0].voicemail_id, "100");
+    const messages = await sup("/api/voicemail/11111111-1111-4111-8111-111111111111/messages");
+    assert.equal(messages.status, 200);
+    assert.equal((await messages.json() as any).messages[0].caller_id_number, "989388227018");
+    assert.equal((await sup("/api/voicemail/not-a-uuid/messages")).status, 404);
+    assert.ok(a.seen.some((c) => c.url === "https://novatel.test/voice-mail"));
+    assert.ok(a.seen.some((c) => c.url.endsWith("/ipbx/api/v1/voice-mail/11111111-1111-4111-8111-111111111111/message")));
+    const audit = a.store.recentAudit(20);
+    assert.ok(audit.some((e) => e.action === "voicemail.boxes.view"));
+    assert.ok(audit.some((e) => e.action === "voicemail.messages.view"));
+  } finally { a.done(); }
+});
+
 test("with Novatel: operator dials from OWN extension; recordings need permission and are audited", async () => {
   const a = await bootApp({ novatel: true });
   try {
