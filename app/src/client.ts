@@ -63,8 +63,8 @@ export class NovatelClient {
         const res = await this.fetchImpl(url, {
           method,
           headers: {
-            // Matama's live gateway identifies this credential as a JWT and requires the Bearer scheme.
-            Authorization: `Bearer ${this.token}`,
+            // Matama support confirmed the token is sent raw, without the Bearer scheme.
+            Authorization: this.token,
             "Content-Type": "application/json",
           },
           body: body === undefined ? undefined : JSON.stringify(body),
@@ -128,9 +128,9 @@ export class NovatelClient {
     return this.json("POST", "/cdr/api/v1/cdr/operator/stats", filter);
   }
 
-  /** POST /api/v1/cdr/canceled/noanswer/cumulative/{offset} (no /cdr prefix, per the guide). */
+  /** POST /cdr/api/v1/cdr/canceled/noanswer/cumulative/{offset}. */
   missedCalls(filter: MissedCallFilter, offset = 0): Promise<MissedCallResponse> {
-    return this.json("POST", `/api/v1/cdr/canceled/noanswer/cumulative/${offset}`, filter);
+    return this.json("POST", `/cdr/api/v1/cdr/canceled/noanswer/cumulative/${offset}`, filter);
   }
 
   /** POST /ipbx/api/v1/click2dial/dial. The response format is undocumented, so raw text is returned. */
@@ -140,7 +140,11 @@ export class NovatelClient {
 
   /** GET /ipbx/api/v1/download/{rec_path}. Returns the MP3 stream. Callers must enforce authorization and audit. */
   async downloadRecording(recPath: string): Promise<{ body: ReadableStream<Uint8Array> | null; contentType: string }> {
-    const res = await this.request("GET", `/ipbx/api/v1/download/${enc(recPath)}`);
+    const safePath = recPath.split("/").map((part) => {
+      if (!part || part === "." || part === "..") throw new Error("invalid recording path");
+      return enc(part);
+    }).join("/");
+    const res = await this.request("GET", `/ipbx/api/v1/download/${safePath}`);
     return { body: res.body, contentType: res.headers.get("content-type") ?? "audio/mpeg" };
   }
 
