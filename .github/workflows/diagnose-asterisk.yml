@@ -1,0 +1,83 @@
+name: Diagnose production Asterisk and HTTPS
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/diagnose-asterisk.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: callcenter-production-diagnostics
+  cancel-in-progress: false
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Configure SSH
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$SERVER_HOST"
+          test -n "$SERVER_SSH_KEY"
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SERVER_SSH_KEY" > ~/.ssh/diagnose
+          chmod 600 ~/.ssh/diagnose
+          ssh-keyscan -T 10 -H "$SERVER_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Read-only service, container and domain diagnostics
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+        run: |
+          set -euo pipefail
+          ssh -i ~/.ssh/diagnose -o IdentitiesOnly=yes -o ConnectTimeout=15 "${SERVER_USER}@${SERVER_HOST}" 'bash -s' <<'REMOTE'
+          set +e
+          echo "===== HOST ====="
+          hostname
+          date -Is
+          echo "===== CALLCENTER SERVICE ====="
+          systemctl --no-pager --full status callcenter 2>&1 | tail -35
+          echo "===== CALLCENTER HEALTH ====="
+          curl -sS -i --connect-timeout 2 --max-time 5 http://127.0.0.1:8080/healthz 2>&1 | head -25
+          echo "===== ASTERISK CONTAINER STATE ====="
+          docker inspect callcenter-asterisk --format 'status={{.State.Status}} exit={{.State.ExitCode}} error={{.State.Error}} started={{.State.StartedAt}} health={{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' 2>&1
+          docker inspect callcenter-asterisk --format '{{if .State.Health}}{{range .State.Health.Log}}{{println "health" .Start "exit=" .ExitCode .Output}}{{end}}{{end}}' 2>&1 | tail -15
+          echo "===== ASTERISK CONTAINER LOGS ====="
+          docker logs --timestamps --tail 160 callcenter-asterisk 2>&1
+          echo "===== ASTERISK CLI ====="
+          docker exec callcenter-asterisk /usr/sbin/asterisk -rx 'core show version' 2>&1
+          echo "===== ASTERISK PROCESSES ====="
+          docker exec callcenter-asterisk ps -ef 2>&1
+          echo "===== ASTERISK FILE PERMISSIONS ====="
+          for p in /opt/callcenter-asterisk /opt/callcenter-asterisk/config /opt/callcenter-asterisk/run /opt/callcenter-asterisk/log /opt/callcenter-asterisk/spool; do
+            stat -c '%A %U:%G %a %n' "$p" 2>&1
+          done
+          echo "===== ASTERISK LISTENERS ====="
+          ss -ltnp 2>&1 | grep -E ':(8088|5060|5061|10000)\b' || true
+          echo "===== DOMAIN DNS ====="
+          getent ahostsv4 parskalas.ir 2>&1 | awk '!seen[$1]++ {print "A", $1}'
+          getent ahostsv6 parskalas.ir 2>&1 | awk '!seen[$1]++ {print "AAAA", $1}'
+          echo "===== DOMAIN HTTP ====="
+          curl -4 -sS -o /dev/null -w 'HTTP=%{http_code} remote=%{remote_ip}\n' --max-time 10 http://parskalas.ir/ 2>&1
+          echo "===== ACME WEBROOT PROBE ====="
+          DOCROOT=/home/winox/domains/parskalas.ir/public_html
+          PROBE="callcenter-diagnostic-$(date +%s)-$$"
+          if [ -d "$DOCROOT/.well-known/acme-challenge" ]; then
+            printf '%s' "$PROBE" > "$DOCROOT/.well-known/acme-challenge/$PROBE"
+            curl -4 -sS -D - --max-time 10 "http://parskalas.ir/.well-known/acme-challenge/$PROBE" 2>&1 | head -25
+            rm -f "$DOCROOT/.well-known/acme-challenge/$PROBE"
+          else
+            echo "ACME webroot directory missing: $DOCROOT/.well-known/acme-challenge"
+          fi
+          echo "===== NGINX CONFIG REFERENCES ====="
+          grep -nE 'acme-challenge|proxy_pass|server_name' /usr/local/directadmin/data/users/winox/domains/parskalas.ir.cust_nginx /etc/nginx/conf.d/parskalas.ir.conf 2>/dev/null | head -60
+          echo "===== END DIAGNOSTICS ====="
+          REMOTE
