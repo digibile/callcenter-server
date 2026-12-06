@@ -729,11 +729,13 @@ export function createApp(cfg: AppConfig): { server: Server; store: AppStore; pu
         log(user, "voicemail.boxes.view", { count: Array.isArray(boxes) ? boxes.length : 0 });
         return json(res, 200, { boxes });
       }
-      const voicemailMessagesMatch = path.match(/^\/api\/voicemail\/([0-9a-f-]{36})\/messages$/i);
-      if (req.method === "GET" && voicemailMessagesMatch) {
+      const voicemailMessagesPrefix = "/api/voicemail/";
+      if (req.method === "GET" && path.startsWith(voicemailMessagesPrefix) && path.endsWith("/messages")) {
         if (!must("recordings.listen")) return;
-        const messages = await nv.voicemailMessages(voicemailMessagesMatch[1]);
-        log(user, "voicemail.messages.view", { voicemailUuid: voicemailMessagesMatch[1], count: Array.isArray(messages) ? messages.length : 0 });
+        const voicemailUuid = path.slice(voicemailMessagesPrefix.length, -"/messages".length);
+        if (!/^[0-9a-f-]{36}$/i.test(voicemailUuid)) return json(res, 404, { error: "not_found" });
+        const messages = await nv.voicemailMessages(voicemailUuid);
+        log(user, "voicemail.messages.view", { voicemailUuid, count: Array.isArray(messages) ? messages.length : 0 });
         return json(res, 200, { messages });
       }
       if (req.method === "POST" && path === "/api/click2dial") {
