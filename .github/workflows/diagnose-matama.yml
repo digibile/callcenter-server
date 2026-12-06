@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: callcenter-matama-diagnostics
+  group: callcenter-production
   cancel-in-progress: false
 jobs:
   diagnose:
@@ -35,7 +35,13 @@ jobs:
           install -m 700 -d ~/.ssh
           printf '%s\n' "$SERVER_SSH_KEY" > ~/.ssh/winox_deploy
           chmod 600 ~/.ssh/winox_deploy
-          ssh-keyscan -H "$SERVER_HOST" >> ~/.ssh/known_hosts
+          for attempt in 1 2 3 4 5; do
+            if ssh-keyscan -T 8 -H "$SERVER_HOST" >> ~/.ssh/known_hosts 2>/dev/null; then exit 0; fi
+            echo "SSH host-key probe failed (attempt $attempt/5); retrying..."
+            sleep 12
+          done
+          echo "::error::Could not reach SSH host for Matama diagnostics"
+          exit 1
       - name: Wait for deployment and run read-only API probes
         env:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
