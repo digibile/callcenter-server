@@ -140,8 +140,20 @@ done
 [ "$ready" = 1 ] || { docker logs --tail 100 callcenter-asterisk || true; fail "Asterisk health check timed out."; }
 
 for module in chan_websocket res_http_websocket res_ari res_ari_channels res_ari_bridges chan_pjsip res_pjsip res_srtp; do
-  docker exec callcenter-asterisk asterisk -rx "module show like $module" | grep -q "$module.so" \
-    || fail "Required Asterisk module is not loaded: $module"
+  loaded=0
+  for attempt in $(seq 1 30); do
+    module_status="$(docker exec callcenter-asterisk asterisk -rx "module show like $module" 2>/dev/null || true)"
+    if printf '%s\\n' "$module_status" | grep -F "$module.so" | grep -q "Running"; then
+      loaded=1
+      break
+    fi
+    sleep 1
+  done
+  if [ "$loaded" != 1 ]; then
+    docker exec callcenter-asterisk asterisk -rx "module show like $module" || true
+    docker logs --tail 100 callcenter-asterisk || true
+    fail "Required Asterisk module did not become active: $module"
+  fi
 done
 
 ARI_NETRC="$(mktemp)"
