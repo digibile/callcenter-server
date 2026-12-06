@@ -134,6 +134,48 @@ test("without Novatel config, Novatel endpoints say not_connected (no fake data)
   } finally { a.done(); }
 });
 
+test("stored legacy webhook URL is migrated to the Matama API origin and tenant domain", async () => {
+  const { MemoryStore } = await import("../src/store.ts");
+  const store = new MemoryStore();
+  store.settingSet("novatel", {
+    baseUrl: "https://parskalas.ir",
+    token: "test-token-value",
+    tenant: "982153467",
+    adminPhone: "989127070757",
+  });
+  const a = await bootApp({ store });
+  try {
+    const admin = await a.as("root");
+    const connection = await (await admin("/api/connection")).json() as any;
+    assert.equal(connection.novatel.baseUrl, "https://matama-net.ir");
+    assert.equal(connection.novatel.tenant, "matama.sgas.ir");
+    assert.equal(store.settingGet("novatel")?.baseUrl, "https://matama-net.ir");
+    assert.equal(store.settingGet("novatel")?.tenant, "matama.sgas.ir");
+    const rejected = await admin("/api/connection", { method: "PUT", body: JSON.stringify({
+      baseUrl: "https://parskalas.ir", tenant: "matama.sgas.ir", adminPhone: "989127070757",
+    }) });
+    assert.equal(rejected.status, 400);
+    assert.match((await rejected.json() as any).error, /webhook receiver/i);
+  } finally { a.done(); }
+});
+
+test("lifecycle endpoint is authoritative when Matama omits or varies eventType", async () => {
+  const a = await bootApp();
+  try {
+    const admin = await a.as("root");
+    const payload = { callID: "route-authority-1", linkedId: "route-authority-1", source: "09388227018", destination: "982173076996", direction: "in", eventTime: "2026-12-06 10:00:00Z" };
+    const ringing = await a.raw("/api/navatel/Voip/Call", { method: "POST", body: JSON.stringify({ ...payload, eventType: "hangup" }), headers: { ApiKey: "hook-key" } });
+    assert.equal(ringing.status, 200);
+    const answer = await a.raw("/api/navatel/Voip/Answer", { method: "POST", body: JSON.stringify(payload), headers: { ApiKey: "hook-key" } });
+    assert.equal(answer.status, 200);
+    const end = await a.raw("/api/navatel/Voip/Endcall", { method: "POST", body: JSON.stringify({ ...payload, state: "answered", eventTime: "2026-12-06 10:01:00Z" }), headers: { ApiKey: "hook-key" } });
+    assert.equal(end.status, 200);
+    const { calls } = await (await admin("/api/calls")).json() as any;
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].outcome, "answered");
+  } finally { a.done(); }
+});
+
 test("Matama 404 diagnostics are visible in the admin response and persistent audit log", async () => {
   const a = await bootApp({ extra: {
     novatelFetch: (async () => new Response("PRIVATE_PROVIDER_BODY", {
