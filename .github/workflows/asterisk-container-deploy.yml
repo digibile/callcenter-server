@@ -88,7 +88,7 @@ jobs:
             if ssh-keyscan -T 8 -H "$SERVER_HOST" >> ~/.ssh/known_hosts 2>/dev/null; then break; fi
             sleep 8
           done
-          ssh -i ~/.ssh/asterisk_preflight -o IdentitiesOnly=yes -o ConnectTimeout=15 "${SERVER_USER}@${SERVER_HOST}" 'set -euo pipefail; test "$(id -u)" -eq 0; command -v docker >/dev/null; docker compose version; test "$(uname -m)" = x86_64; avail="$(df -Pk /opt | awk "NR==2 {print \\$4}")"; test "$avail" -ge 8388608; if ss -H -ltn 2>/dev/null | grep -Eq "127\\.0\\.0\\.1:8088|0\\.0\\.0\\.0:8088|\\*:8088"; then echo "Port 8088 is already occupied; refusing install."; exit 1; fi; echo "HOST_PREFLIGHT=passed; Docker/Compose ready; >=8GiB free on /opt; ARI port available; no host Asterisk install."'
+          ssh -i ~/.ssh/asterisk_preflight -o IdentitiesOnly=yes -o ConnectTimeout=15 "${SERVER_USER}@${SERVER_HOST}" 'set -euo pipefail; test "$(id -u)" -eq 0; command -v docker >/dev/null; docker compose version; test "$(uname -m)" = x86_64; avail="$(df --output=avail /opt | tail -n 1 | tr -d ' ')"; test "$avail" -ge 8388608; if ss -H -ltn 2>/dev/null | grep -Eq "127\\.0\\.0\\.1:8088|0\\.0\\.0\\.0:8088|\\*:8088"; then echo "Port 8088 is already occupied; refusing install."; exit 1; fi; echo "HOST_PREFLIGHT=passed; Docker/Compose ready; >=8GiB free on /opt; ARI port available; no host Asterisk install."'
 
       - name: Build Asterisk image on GitHub runner
         run: |
