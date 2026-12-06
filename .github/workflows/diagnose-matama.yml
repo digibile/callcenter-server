@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: callcenter-production
+  group: callcenter-matama-diagnostics
   cancel-in-progress: false
 jobs:
   diagnose:
