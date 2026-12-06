@@ -1,0 +1,109 @@
+name: Asterisk host preflight
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/asterisk-host-preflight.yml"
+      - "app/deploy/sip/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: asterisk-host-preflight
+  cancel-in-progress: false
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Check deployment secrets
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+          SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$SERVER_HOST" || { echo "::error::Missing SERVER_HOST secret"; exit 1; }
+          test -n "$SERVER_USER" || { echo "::error::Missing SERVER_USER secret"; exit 1; }
+          test -n "$SERVER_SSH_KEY" || { echo "::error::Missing SERVER_SSH_KEY secret"; exit 1; }
+
+      - name: Configure SSH
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SERVER_SSH_KEY" > ~/.ssh/asterisk_preflight
+          chmod 600 ~/.ssh/asterisk_preflight
+          for attempt in 1 2 3 4 5; do
+            if ssh-keyscan -T 8 -H "$SERVER_HOST" >> ~/.ssh/known_hosts 2>/dev/null; then exit 0; fi
+            sleep 8
+          done
+          echo "::error::Could not verify the deployment host SSH key"
+          exit 1
+
+      - name: Inspect Asterisk and host capacity (read-only)
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+        run: |
+          set -euo pipefail
+          ssh -i ~/.ssh/asterisk_preflight -o IdentitiesOnly=yes -o ConnectTimeout=12 \
+            "${SERVER_USER}@${SERVER_HOST}" 'bash -s' <<'REMOTE'
+          set +e
+          echo "=== OPERATING SYSTEM ==="
+          if [ -r /etc/os-release ]; then . /etc/os-release; printf 'ID=%s VERSION_ID=%s PRETTY_NAME=%s\n' "$ID" "$VERSION_ID" "$PRETTY_NAME"; fi
+          uname -m
+          echo "=== HOST CAPACITY ==="
+          printf 'CPU_CORES='; nproc 2>/dev/null || true
+          awk '/MemTotal:|MemAvailable:/ {print}' /proc/meminfo 2>/dev/null
+          df -h / /var 2>/dev/null
+          echo "=== CALL CENTER SERVICE ==="
+          systemctl is-active callcenter 2>/dev/null || true
+          curl --connect-timeout 2 --max-time 4 -fsS http://127.0.0.1:8080/healthz 2>/dev/null || true
+          echo
+          node --version 2>/dev/null || true
+          node -p "require('/opt/callcenter/node_modules/ws/package.json').version" 2>/dev/null || echo "WS_RUNTIME_DEPENDENCY=missing"
+          echo "=== ASTERISK BINARY AND PACKAGE ==="
+          if command -v asterisk >/dev/null 2>&1; then
+            command -v asterisk
+            asterisk -V 2>&1
+            systemctl is-active asterisk 2>/dev/null || true
+            echo "--- loaded WebSocket/ARI modules ---"
+            asterisk -rx 'module show like chan_websocket' 2>&1
+            asterisk -rx 'module show like res_http_websocket' 2>&1
+            asterisk -rx 'module show like res_ari' 2>&1
+            echo "--- local HTTP listener ---"
+            asterisk -rx 'http show status' 2>&1
+          else
+            echo "ASTERISK_BINARY=missing"
+          fi
+          if command -v dpkg-query >/dev/null 2>&1; then
+            dpkg-query -W -f='ASTERISK_PACKAGE=${Version}\n' asterisk 2>/dev/null || echo "ASTERISK_PACKAGE=not-installed"
+          fi
+          if command -v apt-cache >/dev/null 2>&1; then
+            echo "--- repository candidate (not installed) ---"
+            apt-cache policy asterisk 2>/dev/null | sed -n '1,6p'
+          fi
+          echo "=== NETWORK PORTS ==="
+          if command -v ss >/dev/null 2>&1; then ss -ltn 2>/dev/null | grep -E ':(8080|8088|5060|5062)\b' || echo "No Asterisk/SIP listener found on the usual ports"; fi
+          echo "=== ASTERISK CONFIG FILE PRESENCE (NO CONTENT) ==="
+          for f in /etc/asterisk/asterisk.conf /etc/asterisk/http.conf /etc/asterisk/ari.conf /etc/asterisk/pjsip.conf /etc/asterisk/pjsip-novatel.conf /etc/asterisk/extensions-novatel.conf; do
+            if [ -s "$f" ]; then echo "PRESENT $f"; else echo "MISSING $f"; fi
+          done
+          if [ -s /etc/callcenter-sip.env ]; then echo "NOVATEL_SIP_SECRET_FILE=present"; else echo "NOVATEL_SIP_SECRET_FILE=missing"; fi
+          echo "=== APPLICATION AI CONFIG KEY PRESENCE (VALUES REDACTED) ==="
+          if [ -r /opt/callcenter/.env ]; then
+            for key in ASTERISK_AI_ENABLED ASTERISK_INBOUND_ROUTE_CONFIRMED ASTERISK_ARI_BASE_URL ASTERISK_ARI_USERNAME ASTERISK_ARI_PASSWORD ASTERISK_HUMAN_CONTEXT ASTERISK_HUMAN_EXTENSION AI_API_BASE_URL AI_API_KEY AI_STT_MODEL AI_TTS_MODEL AI_NLU_MODEL; do
+              if grep -q "^$key=" /opt/callcenter/.env; then echo "$key=present"; else echo "$key=missing"; fi
+            done
+          else
+            echo "APP_ENV_FILE=missing"
+          fi
+          echo "=== PREFLIGHT COMPLETE (READ ONLY) ==="
+          REMOTE
