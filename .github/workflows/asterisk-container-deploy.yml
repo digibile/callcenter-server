@@ -32,6 +32,7 @@ jobs:
         run: |
           set -euo pipefail
           bash -n app/deploy/asterisk/configure-novatel-sip.sh
+          bash -n app/deploy/asterisk/install-container.sh
           bash -n app/deploy/asterisk/test-configure-novatel-sip.sh
           chmod +x app/deploy/asterisk/test-configure-novatel-sip.sh
           app/deploy/asterisk/test-configure-novatel-sip.sh
