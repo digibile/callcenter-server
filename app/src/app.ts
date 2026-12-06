@@ -719,6 +719,16 @@ export function createApp(cfg: AppConfig): { server: Server; store: AppStore; pu
         });
       }
 
+      if (req.method === "GET" && path === "/api/cdr/history") {
+        if (!must("settings.manage")) return;
+        const from = url.searchParams.get("from") ?? undefined;
+        const to = url.searchParams.get("to") ?? undefined;
+        const validDate = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v + "T00:00:00Z").toISOString().slice(0, 10) === v;
+        if ((from || to) && (!validDate(from) || !validDate(to) || from! > to!)) return json(res, 400, { error: "from and to must be valid YYYY-MM-DD dates" });
+        const pages = store.cdrPageList(from, to);
+        log(user, "matama.cdr.history.view", { pages: pages.length, rangeFiltered: Boolean(from && to) });
+        return json(res, 200, { pages, count: pages.length, schemaStatus: "raw_payload_preserved_unmapped" });
+      }
       // ---- Novatel-backed ----
       const nv = novatel();
       if (!nv) return json(res, 503, { error: "not_connected", detail: "the Novatel connection is not configured (Settings > Novatel connection)" });
@@ -758,16 +768,6 @@ export function createApp(cfg: AppConfig): { server: Server; store: AppStore; pu
           failures,
           schemaStatus: "raw_payload_preserved_unmapped",
         });
-      }
-      if (req.method === "GET" && path === "/api/cdr/history") {
-        if (!must("settings.manage")) return;
-        const from = url.searchParams.get("from") ?? undefined;
-        const to = url.searchParams.get("to") ?? undefined;
-        const validDate = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v + "T00:00:00Z").toISOString().slice(0, 10) === v;
-        if ((from || to) && (!validDate(from) || !validDate(to) || from! > to!)) return json(res, 400, { error: "from and to must be valid YYYY-MM-DD dates" });
-        const pages = store.cdrPageList(from, to);
-        log(user, "matama.cdr.history.view", { pages: pages.length, rangeFiltered: Boolean(from && to) });
-        return json(res, 200, { pages, count: pages.length, schemaStatus: "raw_payload_preserved_unmapped" });
       }
       if (req.method === "GET" && path === "/api/missed") {
         if (!must("calls.view")) return;
