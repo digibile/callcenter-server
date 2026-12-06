@@ -154,7 +154,7 @@ user = values.get("ASTERISK_ARI_USERNAME", "")
 password = values.get("ASTERISK_ARI_PASSWORD", "")
 if not user or not password or any(ch.isspace() or ch in '"' for ch in user + password):
     raise SystemExit("ARI credential format is invalid")
-Path(sys.argv[1]).write_text(f"machine 127.0.0.1 login {user} password {password}\\n", encoding="utf-8")
+Path(sys.argv[1]).write_text(f"machine 127.0.0.1 login {user} password {password}\n", encoding="utf-8")
 PY
 ARI_JSON="$(curl --connect-timeout 2 --max-time 5 -fsS --netrc-file "$ARI_NETRC" http://127.0.0.1:8088/ari/asterisk/info)" \
   || fail "Local ARI authentication or HTTP endpoint check failed."
