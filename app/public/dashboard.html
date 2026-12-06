@@ -412,6 +412,8 @@ $("#cnTest").onclick=async()=>{const m=$("#cnMsg");m.textContent="…";const r=a
 if(r.status===503){m.textContent="ابتدا نشانی، tenant و توکن متاما را ذخیره کنید."}
 else if(j.ok){m.textContent="اتصال به متاما برقرار است."}
 else {const d=j.diagnostic||{};const parts=[];
+if(d.status===400)parts.push("توکن فعلی با قالب مورد انتظار متاما سازگار نیست؛ توکن تازه حساب ادمین را از متاما بگیرید و بدون پیشوند Bearer ذخیره کنید");
+else if(d.status===401)parts.push("متاما توکن فعلی را نامعتبر یا منقضی تشخیص داد؛ توکن تازه لازم است");
 if(d.origin)parts.push("مقصد: "+d.origin);
 if(d.endpoint)parts.push("مسیر: "+d.endpoint);
 if(d.status)parts.push("HTTP: "+d.status);
