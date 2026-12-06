@@ -34,6 +34,8 @@ jobs:
           echo "== Homepage =="
           home_code="$(curl --silent --show-error --location --max-time 25 -o /tmp/home.html -w '%{http_code}' "$domain/")"
           echo "homepage_http_status=$home_code"
+          echo "homepage_final_url=$(curl --silent --show-error --location --max-time 25 -o /dev/null -w '%{url_effective}' "$domain/")"
+          echo "homepage_title=$(grep -io '<title[^>]*>[^<]*</title>' /tmp/home.html | head -n 1 || true)"
           test "$home_code" -ge 200 && test "$home_code" -lt 400
           echo
           echo "== Health endpoint =="
