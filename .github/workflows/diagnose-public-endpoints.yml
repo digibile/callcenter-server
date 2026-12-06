@@ -1,0 +1,46 @@
+name: Diagnose public HTTPS endpoints
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/diagnose-public-endpoints.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: public-endpoint-diagnostics
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check public HTTPS and application health
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          domain="https://parskalas.ir"
+          echo "== DNS =="
+          getent ahosts parskalas.ir | awk '!seen[$1]++ {print $1}' | head -n 5
+          echo
+          echo "== TLS certificate =="
+          echo | openssl s_client -connect parskalas.ir:443 -servername parskalas.ir 2>/dev/null \
+            | openssl x509 -noout -subject -issuer -dates
+          echo
+          echo "== Homepage =="
+          home_code="$(curl --silent --show-error --location --max-time 25 -o /tmp/home.html -w '%{http_code}' "$domain/")"
+          echo "homepage_http_status=$home_code"
+          test "$home_code" -ge 200 && test "$home_code" -lt 400
+          echo
+          echo "== Health endpoint =="
+          health_code="$(curl --silent --show-error --location --max-time 25 -o /tmp/health.json -w '%{http_code}' "$domain/healthz")"
+          echo "health_http_status=$health_code"
+          cat /tmp/health.json
+          echo
+          test "$health_code" -ge 200 && test "$health_code" -lt 300
+          grep -q '"ok"[[:space:]]*:[[:space:]]*true' /tmp/health.json
+          echo "PUBLIC_HTTPS_AND_HEALTH=PASS"
