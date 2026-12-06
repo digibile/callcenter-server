@@ -134,6 +134,20 @@ test("without Novatel config, Novatel endpoints say not_connected (no fake data)
   } finally { a.done(); }
 });
 
+test("superadmin can copy the active environment webhook key; other roles cannot read it", async () => {
+  const a = await bootApp();
+  try {
+    const root = await a.as("root");
+    const rootConnection = await (await root("/api/connection")).json() as any;
+    assert.equal(rootConnection.webhook.key, "hook-key");
+    a.addUser("admin1", "admin");
+    const admin = await a.as("admin1");
+    const adminConnection = await (await admin("/api/connection")).json() as any;
+    assert.equal(adminConnection.webhook.key, null);
+    assert.equal(adminConnection.webhook.source, "env");
+  } finally { a.done(); }
+});
+
 test("stored legacy webhook URL is migrated to the Matama API origin and tenant domain", async () => {
   const { MemoryStore } = await import("../src/store.ts");
   const store = new MemoryStore();
