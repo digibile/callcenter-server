@@ -148,9 +148,9 @@ export class NovatelClient {
     return { body: res.body, contentType: res.headers.get("content-type") ?? "audio/mpeg" };
   }
 
-  /** GET /ipbx/api/v1/voice-mail. The guide shows {{baseUrl_stage}}/voice-mail, so confirm the production path with Novatel. */
+  /** GET /voice-mail. The official guide specifies this relative path on baseUrl_stage. */
   voicemailBoxes(): Promise<VoicemailBox[]> {
-    return this.json("GET", "/ipbx/api/v1/voice-mail");
+    return this.json("GET", "/voice-mail");
   }
 
   /** GET /ipbx/api/v1/voice-mail/{voicemail_uuid}/message */
