@@ -83,7 +83,12 @@ export class NovatelClient {
     }
     /** GET /ipbx/api/v1/download/{rec_path}. Returns the MP3 stream. Callers must enforce authorization and audit. */
     async downloadRecording(recPath) {
-        const res = await this.request("GET", `/ipbx/api/v1/download/${enc(recPath)}`);
+        const safePath = recPath.split("/").map((part) => {
+            if (!part || part === "." || part === "..")
+                throw new Error("invalid recording path");
+            return enc(part);
+        }).join("/");
+        const res = await this.request("GET", `/ipbx/api/v1/download/${safePath}`);
         return { body: res.body, contentType: res.headers.get("content-type") ?? "audio/mpeg" };
     }
     /** GET /voice-mail. The official guide specifies this relative path on baseUrl_stage. */
