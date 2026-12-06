@@ -101,19 +101,19 @@ jobs:
           test -d "$BASE" || { echo "::error::DirectAdmin user domain directory not found"; exit 1; }
           PRIMARY="$(awk -F= '$1 == "domain" { print $2; exit }' "$USER_CONF" 2>/dev/null || true)"
           if [[ "$PRIMARY" == "winox.ir" || "$PRIMARY" == "parskalas.ir" ]] && [ -s "$BASE/$PRIMARY.conf" ]; then
-            printf '%s\\n' "$PRIMARY"
+            printf '%s\n' "$PRIMARY"
             exit 0
           fi
           mapfile -t CANDIDATES < <(
             for d in winox.ir parskalas.ir; do
-              [ -s "$BASE/$d.conf" ] && printf '%s\\n' "$d"
+              [ -s "$BASE/$d.conf" ] && printf '%s\n' "$d"
             done
           )
           if [ "${#CANDIDATES[@]}" -ne 1 ]; then
-            printf 'DirectAdmin primary domain was not explicit; expected one configured domain among winox.ir and parskalas.ir; found: %s\\n' "${CANDIDATES[*]:-none}" >&2
+            printf 'DirectAdmin primary domain was not explicit; expected one configured domain among winox.ir and parskalas.ir; found: %s\n' "${CANDIDATES[*]:-none}" >&2
             exit 1
           fi
-          printf '%s\\n' "${CANDIDATES[0]}"
+          printf '%s\n' "${CANDIDATES[0]}"
           REMOTE
           )"
           test -n "$DOMAIN"
