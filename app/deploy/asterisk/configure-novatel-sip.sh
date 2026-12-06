@@ -40,10 +40,21 @@ PY
 )"
 
 if [ "${NOVATEL_SIP_ENABLED:-0}" != "1" ]; then
-  printf 'NOVATEL_SIP=disabled (fail-closed)\n'
+  # Remove only this generated include/profile so disabling cannot leave an old registration active.
+  rm -f "$PROFILE"
+  if grep -Fqx '#include pjsip.novatel.conf' "$PJSIP_MAIN"; then
+    python3 - "$PJSIP_MAIN" <<'PYDISABLE'
+from pathlib import Path
+import sys
+p = Path(sys.argv[1])
+lines = p.read_text(encoding="utf-8").splitlines()
+lines = [line for line in lines if line not in ("#include pjsip.novatel.conf", "; Optional Novatel outbound SIP registration profile")]
+p.write_text("\\n".join(lines).rstrip() + "\\n", encoding="utf-8")
+PYDISABLE
+  fi
+  printf 'NOVATEL_SIP=disabled (fail-closed)\\n'
   exit 0
 fi
-
 USERNAME="${NOVATEL_SIP_USERNAME:-}"
 PASSWORD="${NOVATEL_SIP_PASSWORD:-}"
 DOMAIN="${NOVATEL_SIP_DOMAIN:-voice.navaphone.com}"
