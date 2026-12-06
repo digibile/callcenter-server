@@ -128,7 +128,15 @@ jobs:
             printf '\nssl=ON\n' >> "$DOMAIN_CONF"
           fi
 
+          DOCROOT="/home/winox/domains/$DOMAIN/public_html"
+          mkdir -p "$DOCROOT/.well-known/acme-challenge"
           cat > "$CUSTOM_NGINX" <<'NGINX'
+          # Keep ACME HTTP-01 challenges reachable while proxying the application.
+          location ^~ /.well-known/acme-challenge/ {
+              root /home/winox/domains/parskalas.ir/public_html;
+              default_type text/plain;
+              try_files $uri =404;
+          }
           # Call center reverse proxy. The original public_html/index.html remains untouched.
           location / {
               if ($scheme = http) {
@@ -154,7 +162,28 @@ jobs:
           da build rewrite_confs
           nginx -t
           systemctl reload nginx
+
+          # Force DirectAdmin ACME renewal and then verify the certificate it stored.
+          LE_SCRIPT=/usr/local/directadmin/scripts/letsencrypt.sh
+          SAN_CONFIG="$BASE/$DOMAIN.san_config"
+          test -x "$LE_SCRIPT"
+          if [ -s "$SAN_CONFIG" ]; then
+              bash "$LE_SCRIPT" request "$DOMAIN" 4096 "$SAN_CONFIG" "$DOCROOT"
+          else
+              bash "$LE_SCRIPT" request "$DOMAIN" 4096 "" "$DOCROOT"
+          fi
+          openssl x509 -in "$CERT" -noout -checkend 86400
+          openssl x509 -in "$CERT" -noout -checkhost "$DOMAIN"
+          CERT_HASH=$(openssl x509 -in "$CERT" -pubkey -noout | openssl pkey -pubin -outform DER | sha256sum | awk '{print $1}')
+          KEY_HASH=$(openssl pkey -in "$KEY" -pubout -outform DER | sha256sum | awk '{print $1}')
+          test "$CERT_HASH" = "$KEY_HASH"
+
+          da build rewrite_confs
+          nginx -t
+          systemctl reload nginx
           systemctl is-active --quiet callcenter
+          SERVED_HASH=$(echo | openssl s_client -connect 127.0.0.1:443 -servername "$DOMAIN" 2>/dev/null | openssl x509 -noout -pubkey | openssl pkey -pubin -outform DER | sha256sum | awk '{print $1}')
+          test "$SERVED_HASH" = "$CERT_HASH"
           REMOTE
 
       - name: Verify public domain and application health
