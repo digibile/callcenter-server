@@ -109,6 +109,7 @@ jobs:
           docker compose -f app/deploy/asterisk/compose.yaml config --quiet
           grep -Fq 'USER 10001:10001' app/deploy/asterisk/Dockerfile
           grep -Fq 'user: "10001:10001"' app/deploy/asterisk/compose.yaml
+          grep -Fq 'astcachedir => /var/lib/asterisk/cache' app/deploy/asterisk/config/asterisk.conf
           grep -Fq '"ASTERISK_AI_ENABLED": "0"' app/deploy/asterisk/install-container.sh
           grep -Fq '"ASTERISK_INBOUND_ROUTE_CONFIRMED": "0"' app/deploy/asterisk/install-container.sh
           grep -Fq '127.0.0.1:8088/ari' app/deploy/asterisk/install-container.sh
