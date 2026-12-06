@@ -2,6 +2,11 @@ name: Deploy isolated Asterisk media service
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "app/deploy/asterisk/**"
+      - ".github/workflows/asterisk-container-deploy.yml"
   push:
     branches: [main]
     paths:
@@ -17,7 +22,28 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  validate-image:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Build Asterisk image and verify required modules
+        run: |
+          set -euo pipefail
+          docker build --pull --build-arg ASTERISK_VERSION=22.12.0 \
+            -t callcenter-asterisk:ci app/deploy/asterisk
+          docker run --rm --entrypoint /bin/bash callcenter-asterisk:ci -lc '
+            set -e
+            /usr/sbin/asterisk -V
+            for module in chan_websocket res_http_websocket res_ari res_ari_channels res_ari_bridges chan_pjsip res_pjsip res_srtp; do
+              test -s "/usr/lib/asterisk/modules/$module.so"
+            done
+          '
+
   install:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
