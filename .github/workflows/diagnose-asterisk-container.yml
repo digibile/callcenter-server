@@ -88,6 +88,31 @@ jobs:
             fi
             rm -f "$NETRC" /tmp/ari-diag.json
           fi
+          echo "===== NOVATEL SIP STATE ====="
+          python3 - <<'PY'
+          from pathlib import Path
+          values={}
+          p=Path("/opt/callcenter/.env")
+          if p.exists():
+              for line in p.read_text().splitlines():
+                  if line and not line.lstrip().startswith("#") and "=" in line:
+                      k,v=line.split("=",1); values[k.strip()]=v.strip()
+          print("sip_enabled=" + ("1" if values.get("NOVATEL_SIP_ENABLED")=="1" else "0"))
+          print("sip_username_present=" + ("yes" if bool(values.get("NOVATEL_SIP_USERNAME")) else "no"))
+          print("sip_password_present=" + ("yes" if bool(values.get("NOVATEL_SIP_PASSWORD")) else "no"))
+          print("sip_profile_present=" + ("yes" if Path("/opt/callcenter-asterisk/config/pjsip.novatel.conf").is_file() else "no"))
+          PY
+          registration="$(docker exec callcenter-asterisk asterisk -rx 'pjsip show registrations' 2>/dev/null || true)"
+          if printf '%s' "$registration" | grep -qi 'Registered'; then
+            echo "sip_registration=registered"
+          elif printf '%s' "$registration" | grep -qi 'Rejected'; then
+            echo "sip_registration=rejected"
+          elif printf '%s' "$registration" | grep -qi 'No objects found'; then
+            echo "sip_registration=not_configured"
+          else
+            echo "sip_registration=unknown_or_unregistered"
+          fi
+          unset registration
           echo "===== ASTERISK LOG TAIL ====="
           docker logs --tail 140 callcenter-asterisk 2>&1 | sed -E 's/(password|secret|token)=([^ ,;]+)/\1=[redacted]/Ig' || true
           echo "===== APPLICATION HEALTH ====="
