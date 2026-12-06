@@ -163,30 +163,9 @@ jobs:
           nginx -t
           systemctl reload nginx
 
-          # Prove the HTTP-01 webroot is reachable before asking the CA to issue.
-          echo "DNS A records:"
-          getent ahostsv4 "$DOMAIN" | awk '!seen[$1]++ {print $1}'
-          echo "DNS AAAA records:"
-          getent ahostsv6 "$DOMAIN" | awk '!seen[$1]++ {print $1}'
-          PROBE="callcenter-acme-probe-$(date +%s)"
-          printf '%s' "$PROBE" > "$DOCROOT/.well-known/acme-challenge/$PROBE"
-          HTTP_PROBE="$(curl -4 -fsS --max-time 10 "http://$DOMAIN/.well-known/acme-challenge/$PROBE" || true)"
-          rm -f "$DOCROOT/.well-known/acme-challenge/$PROBE"
-          if [ "$HTTP_PROBE" != "$PROBE" ]; then
-            echo "::error::HTTP-01 challenge path is not reachable over IPv4; certificate issuance was not attempted."
-            curl -4 -sS -D - -o /dev/null --max-time 10 "http://$DOMAIN/.well-known/acme-challenge/$PROBE" || true
-            exit 1
-          fi
-
-          # Force DirectAdmin ACME renewal and then verify the certificate it stored.
-          LE_SCRIPT=/usr/local/directadmin/scripts/letsencrypt.sh
-          SAN_CONFIG="$BASE/$DOMAIN.san_config"
-          test -x "$LE_SCRIPT"
-          if [ -s "$SAN_CONFIG" ]; then
-              bash "$LE_SCRIPT" request "$DOMAIN" 4096 "$SAN_CONFIG" "$DOCROOT"
-          else
-              bash "$LE_SCRIPT" request "$DOMAIN" 4096 "" "$DOCROOT"
-          fi
+          # Reuse the already-installed valid certificate. Certificate issuance is
+          # intentionally separate from application deployment so a DNS/ACME
+          # challenge cannot roll back an otherwise healthy application release.
           openssl x509 -in "$CERT" -noout -checkend 86400
           openssl x509 -in "$CERT" -noout -checkhost "$DOMAIN"
           CERT_HASH=$(openssl x509 -in "$CERT" -pubkey -noout | openssl pkey -pubin -outform DER | sha256sum | awk '{print $1}')
