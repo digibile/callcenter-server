@@ -729,9 +729,6 @@ export function createApp(cfg: AppConfig): { server: Server; store: AppStore; pu
         log(user, "matama.cdr.history.view", { pages: pages.length, rangeFiltered: Boolean(from && to) });
         return json(res, 200, { pages, count: pages.length, schemaStatus: "raw_payload_preserved_unmapped" });
       }
-      // ---- Novatel-backed ----
-      const nv = novatel();
-      if (!nv) return json(res, 503, { error: "not_connected", detail: "the Novatel connection is not configured (Settings > Novatel connection)" });
       // ---- Matama CDR archive: preserve provider payloads until the real schema is verified ----
       if (req.method === "POST" && path === "/api/cdr/sync") {
         if (!must("settings.manage")) return;
@@ -750,7 +747,7 @@ export function createApp(cfg: AppConfig): { server: Server; store: AppStore; pu
         for (const source of ["cdrLogs", "cdrFullLogs"] as const) {
           for (const offset of offsets) {
             try {
-              const payload = source === "cdrLogs" ? await nv.cdrLogs(filter, offset) : await nv.cdrFullLogs(filter, offset);
+              const payload = source === "cdrLogs" ? await cdrClient.cdrLogs(filter, offset) : await cdrClient.cdrFullLogs(filter, offset);
               store.cdrPageSave({ source, from: b.from!, to: b.to!, offset, payload });
               fetched.push({ source, offset });
             } catch (e) {
@@ -769,6 +766,9 @@ export function createApp(cfg: AppConfig): { server: Server; store: AppStore; pu
           schemaStatus: "raw_payload_preserved_unmapped",
         });
       }
+      // ---- Novatel-backed ----
+      const nv = novatel();
+      if (!nv) return json(res, 503, { error: "not_connected", detail: "the Novatel connection is not configured (Settings > Novatel connection)" });
       if (req.method === "GET" && path === "/api/missed") {
         if (!must("calls.view")) return;
         const n = new Date();

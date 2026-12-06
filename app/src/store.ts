@@ -262,7 +262,7 @@ export class SqliteStore implements AppStore {
   }
   cdrPageList(from?: string, to?: string) {
     const rows = from && to
-      ? this.all<any>("SELECT * FROM cdr_pages WHERE range_from >= ? AND range_to <= ? ORDER BY range_from, range_to, source, offset", from, to)
+      ? this.all<any>("SELECT * FROM cdr_pages WHERE range_to >= ? AND range_from <= ? ORDER BY range_from, range_to, source, offset", from, to)
       : this.all<any>("SELECT * FROM cdr_pages ORDER BY fetched_at DESC LIMIT 100");
     return rows.map((r) => ({
       source: r.source as "cdrLogs" | "cdrFullLogs",
