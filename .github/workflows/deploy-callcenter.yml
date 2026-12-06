@@ -1,4 +1,4 @@
-name: Deploy callcenter to winox.ir
+name: Deploy callcenter to production domain
 
 on:
   workflow_dispatch:
@@ -42,8 +42,8 @@ jobs:
         run: |
           set -euo pipefail
           install -m 700 -d ~/.ssh
-          printf '%s\n' "$SERVER_SSH_KEY" > ~/.ssh/winox_deploy
-          chmod 600 ~/.ssh/winox_deploy
+          printf '%s\n' "$SERVER_SSH_KEY" > ~/.ssh/callcenter_deploy
+          chmod 600 ~/.ssh/callcenter_deploy
           for attempt in 1 2 3 4 5; do
             if ssh-keyscan -T 8 -H "$SERVER_HOST" >> ~/.ssh/known_hosts 2>/dev/null; then exit 0; fi
             echo "SSH host-key probe failed (attempt $attempt/5); retrying..."
@@ -59,7 +59,7 @@ jobs:
         run: |
           set -euo pipefail
           for attempt in 1 2 3 4 5; do
-            if rsync -az --delete -e "ssh -i ~/.ssh/winox_deploy -o IdentitiesOnly=yes -o ConnectTimeout=12 -o ServerAliveInterval=10 -o ServerAliveCountMax=2" \
+            if rsync -az --delete -e "ssh -i ~/.ssh/callcenter_deploy -o IdentitiesOnly=yes -o ConnectTimeout=12 -o ServerAliveInterval=10 -o ServerAliveCountMax=2" \
               app/ "${SERVER_USER}@${SERVER_HOST}:/tmp/callcenter-deploy/"; then
               exit 0
             fi
@@ -75,7 +75,7 @@ jobs:
           SERVER_USER: ${{ secrets.SERVER_USER }}
         run: |
           set -euo pipefail
-          ssh -i ~/.ssh/winox_deploy -o IdentitiesOnly=yes "${SERVER_USER}@${SERVER_HOST}" \
+          ssh -i ~/.ssh/callcenter_deploy -o IdentitiesOnly=yes "${SERVER_USER}@${SERVER_HOST}" \
             'set -e; test "$(id -u)" -eq 0; chmod +x /tmp/callcenter-deploy/install.sh; /tmp/callcenter-deploy/install.sh; systemctl is-active --quiet callcenter; curl -fsS http://127.0.0.1:8080/healthz'
 
       - name: Read-only Asterisk and voice host preflight
@@ -84,38 +84,46 @@ jobs:
           SERVER_USER: ${{ secrets.SERVER_USER }}
         run: |
           set -euo pipefail
-          ssh -i ~/.ssh/winox_deploy -o IdentitiesOnly=yes "${SERVER_USER}@${SERVER_HOST}" \
+          ssh -i ~/.ssh/callcenter_deploy -o IdentitiesOnly=yes "${SERVER_USER}@${SERVER_HOST}" \
             'bash /opt/callcenter/deploy/sip/voice-host-preflight.sh'
 
-      - name: Install Asterisk 22 LTS with loopback-only ARI
+      - name: Discover the single configured production domain
+        id: domain
         env:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
           SERVER_USER: ${{ secrets.SERVER_USER }}
         run: |
           set -euo pipefail
-          ssh -i ~/.ssh/winox_deploy -o IdentitiesOnly=yes "${SERVER_USER}@${SERVER_HOST}" \
-            'set -e; test -s /opt/callcenter/deploy/sip/install-asterisk-22.sh || { echo "Asterisk installer file is missing"; exit 1; }; bash /opt/callcenter/deploy/sip/install-asterisk-22.sh'
+          DOMAIN="$(ssh -i ~/.ssh/callcenter_deploy -o IdentitiesOnly=yes "${SERVER_USER}@${SERVER_HOST}" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          BASE=/usr/local/directadmin/data/users/winox/domains
+          test -d "$BASE" || { echo "::error::DirectAdmin user domain directory not found"; exit 1; }
+          mapfile -t CANDIDATES < <(
+            for d in winox.ir parskalas.ir; do
+              [ -s "$BASE/$d.conf" ] && printf '%s\n' "$d"
+            done
+          )
+          if [ "${#CANDIDATES[@]}" -ne 1 ]; then
+            printf 'Expected exactly one configured primary domain among winox.ir and parskalas.ir; found: %s\n' "${CANDIDATES[*]:-none}" >&2
+            exit 1
+          fi
+          printf '%s\n' "${CANDIDATES[0]}"
+          REMOTE
+          )"
+          test -n "$DOMAIN"
+          echo "domain=$DOMAIN" >> "$GITHUB_OUTPUT"
+          echo "Selected the only configured DirectAdmin domain: $DOMAIN"
 
-      - name: Verify Asterisk host after installation
+      - name: Enable HTTPS and route the production domain to call center
         env:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
           SERVER_USER: ${{ secrets.SERVER_USER }}
+          DOMAIN: ${{ steps.domain.outputs.domain }}
         run: |
           set -euo pipefail
-          ssh -i ~/.ssh/winox_deploy -o IdentitiesOnly=yes "${SERVER_USER}@${SERVER_HOST}" \
-            'bash /opt/callcenter/deploy/sip/voice-host-preflight.sh'
-
-      - name: Enable DirectAdmin HTTPS and route the domain to call center
-        env:
-          SERVER_HOST: ${{ secrets.SERVER_HOST }}
-          SERVER_USER: ${{ secrets.SERVER_USER }}
-        run: |
+          ssh -i ~/.ssh/callcenter_deploy -o IdentitiesOnly=yes "${SERVER_USER}@${SERVER_HOST}" "DOMAIN='$DOMAIN' bash -s" <<'REMOTE'
           set -euo pipefail
-          ssh -i ~/.ssh/winox_deploy -o IdentitiesOnly=yes "${SERVER_USER}@${SERVER_HOST}" 'bash -s' <<'REMOTE'
-          set -euo pipefail
-          DOMAIN=parskalas.ir
-          USER=winox
-          BASE=/usr/local/directadmin/data/users/$USER/domains
+          BASE=/usr/local/directadmin/data/users/winox/domains
           DOMAIN_CONF="$BASE/$DOMAIN.conf"
           CUSTOM_NGINX="$BASE/$DOMAIN.cust_nginx"
           CERT="$BASE/$DOMAIN.cert.combined"
@@ -125,6 +133,7 @@ jobs:
           test -s "$CERT"
           test -s "$KEY"
           openssl x509 -in "$CERT" -noout -checkend 86400
+          openssl x509 -in "$CERT" -noout -checkhost "$DOMAIN"
           CERT_HASH=$(openssl x509 -in "$CERT" -pubkey -noout | openssl pkey -pubin -outform DER | sha256sum | awk '{print $1}')
           KEY_HASH=$(openssl pkey -in "$KEY" -pubout -outform DER | sha256sum | awk '{print $1}')
           test "$CERT_HASH" = "$KEY_HASH"
@@ -168,39 +177,18 @@ jobs:
           systemctl is-active --quiet callcenter
           REMOTE
 
-      - name: Diagnose DirectAdmin HTTPS and domain routing
+      - name: Verify public domain and application health
         env:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
           SERVER_USER: ${{ secrets.SERVER_USER }}
+          DOMAIN: ${{ steps.domain.outputs.domain }}
         run: |
           set -euo pipefail
-          ssh -i ~/.ssh/winox_deploy -o IdentitiesOnly=yes "${SERVER_USER}@${SERVER_HOST}" 'bash -s' <<'REMOTE'
-          set -u
-          DOMAIN=parskalas.ir
-          USER=winox
-          BASE=/usr/local/directadmin/data/users/$USER/domains
-          echo "=== DOMAIN FLAGS ==="
-          grep -E "^(domain|ssl|ip)=" "$BASE/$DOMAIN.conf" 2>/dev/null || true
-          echo "=== CERTIFICATE FILES ==="
-          for f in "$BASE/$DOMAIN.cert" "$BASE/$DOMAIN.cert.combined" "$BASE/$DOMAIN.key"; do
-            if [ -s "$f" ]; then stat -c "%n %s bytes %a %U:%G" "$f"; else echo "MISSING: $f"; fi
-          done
-          CERT="$BASE/$DOMAIN.cert.combined"
-          KEY="$BASE/$DOMAIN.key"
-          if [ -s "$CERT" ] && [ -s "$KEY" ]; then
-            echo "=== CERTIFICATE DETAILS ==="
-            openssl x509 -in "$CERT" -noout -subject -issuer -dates -ext subjectAltName 2>&1 || true
-            echo "=== CERTIFICATE KEY MATCH (HASHES MUST MATCH) ==="
-            openssl x509 -in "$CERT" -pubkey -noout 2>/dev/null | openssl pkey -pubin -outform DER 2>/dev/null | sha256sum
-            openssl pkey -in "$KEY" -pubout -outform DER 2>/dev/null | sha256sum
-          fi
-          echo "=== DIRECTADMIN SSL COMMANDS ==="
-          command -v da || true
-          ls -l /usr/local/directadmin/directadmin /usr/local/directadmin/custombuild/build 2>/dev/null || true
-          echo "=== CURRENT GENERATED HTTPS VHOST ==="
-          nginx -T 2>/dev/null | grep -n -B 3 -A 14 "server_name $DOMAIN www.$DOMAIN" || true
-          echo "=== DOMAIN HTTP RESPONSE ==="
-          curl -sS -o /dev/null -w "HTTP %{http_code}\n" --max-time 8 -H "Host: $DOMAIN" http://127.0.0.1/ || true
-          echo "=== APP HEALTH ==="
-          curl -fsS --max-time 5 http://127.0.0.1:8080/healthz
+          ssh -i ~/.ssh/callcenter_deploy -o IdentitiesOnly=yes "${SERVER_USER}@${SERVER_HOST}" "DOMAIN='$DOMAIN' bash -s" <<'REMOTE'
+          set -euo pipefail
+          curl -fsS --max-time 8 http://127.0.0.1:8080/healthz
+          CODE="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 12 --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/")"
+          case "$CODE" in 200|302|303) printf 'PUBLIC_HTTPS_HTTP=%s\n' "$CODE" ;; *) echo "Unexpected HTTPS response: $CODE" >&2; exit 1 ;; esac
+          printf 'DOMAIN=%s\n' "$DOMAIN"
+          printf 'CALLCENTER_SERVICE=active\n'
           REMOTE
