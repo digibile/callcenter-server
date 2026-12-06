@@ -149,12 +149,21 @@ export function createApp(cfg: AppConfig): { server: Server; store: AppStore; pu
     const xff = String(req.headers["x-forwarded-for"] ?? "").split(",").map((x) => x.trim()).filter(Boolean);
     const ip = (cfg.trustProxy && xff.length ? xff[xff.length - 1] : req.socket.remoteAddress) ?? "";
     try {
-      // ---- Novatel webhook: its own ApiKey auth ----
-      if (req.method === "POST" && path.startsWith("/api/navatel/Voip/Call")) {
+      // ---- Matama webhooks: three lifecycle URLs, one shared ApiKey ----
+      const webhookEvent = req.method === "POST" ? ({
+        "/api/navatel/Voip/Call": "ringing",
+        "/api/navatel/Voip/Answer": "answer",
+        "/api/navatel/Voip/Endcall": "hangup",
+      } as const)[path as "/api/navatel/Voip/Call" | "/api/navatel/Voip/Answer" | "/api/navatel/Voip/Endcall"] : undefined;
+      if (webhookEvent) {
         let body: unknown;
         try { body = await readBody(req); } catch { return json(res, 400, { ok: false, error: "invalid body" }); }
-        const r = await hook.handle({ headers: req.headers, body, sourceIp: ip });
-        const hookPayload = body && typeof body === "object" ? body as Partial<WebhookPayload> : null;
+        // The endpoint itself is authoritative for lifecycle type; providers may omit or vary eventType in JSON.
+        const normalizedBody = body && typeof body === "object" && !Array.isArray(body)
+          ? { ...(body as Record<string, unknown>), eventType: webhookEvent }
+          : body;
+        const r = await hook.handle({ headers: req.headers, body: normalizedBody, sourceIp: ip });
+        const hookPayload = normalizedBody && typeof normalizedBody === "object" ? normalizedBody as Partial<WebhookPayload> : null;
         // Audit delivery metadata only. Never persist ApiKey headers, phone numbers, or the raw webhook body here.
         log(null, r.body.ok ? "webhook.received" : "webhook.rejected", {
           status: r.status,
@@ -584,8 +593,8 @@ export function createApp(cfg: AppConfig): { server: Server; store: AppStore; pu
         if (!must("settings.manage")) return;
         const c = storedConn(), envNv = !!cfg.novatel;
         return json(res, 200, {
-          webhook: { path: "/api/navatel/Voip/Call", source: cfg.webhook?.apiKey ? "env" : "settings", key: cfg.webhook?.apiKey ? null : getWebhookKey() },
-          novatel: envNv ? { source: "env", configured: true } : { source: c?.token ? "settings" : "none", configured: !!c?.token, baseUrl: c?.baseUrl ?? "https://matama-net.ir", tenant: c?.tenant ?? "", adminPhone: c?.adminPhone ?? "", tokenHint: c?.token ? "••••" + c.token.slice(-4) : null },
+          webhook: { baseUrl: "https://parskalas.ir", paths: ["/api/navatel/Voip/Call", "/api/navatel/Voip/Answer", "/api/navatel/Voip/Endcall"], path: "/api/navatel/Voip/Call", source: cfg.webhook?.apiKey ? "env" : "settings", key: cfg.webhook?.apiKey ? null : getWebhookKey() },
+          novatel: envNv ? { source: "env", configured: true } : { source: c?.token ? "settings" : "none", configured: !!c?.token, baseUrl: c?.baseUrl ?? "https://matama-net.ir", tenant: c?.tenant ?? "matama.sgas.ir", adminPhone: c?.adminPhone ?? "", tokenHint: c?.token ? "••••" + c.token.slice(-4) : null },
         });
       }
       if (path === "/api/connection" && req.method === "PUT") {
@@ -593,7 +602,7 @@ export function createApp(cfg: AppConfig): { server: Server; store: AppStore; pu
         if (cfg.novatel) return json(res, 409, { error: "managed_by_environment" });
         const b = (await readBody(req)) as Record<string, any> | null, c = storedConn();
         const baseUrl = String(b?.baseUrl ?? c?.baseUrl ?? "https://matama-net.ir").trim().replace(/\/+$/, "");
-        const tenant = String(b?.tenant ?? c?.tenant ?? "").trim(), phoneIn = String(b?.adminPhone ?? c?.adminPhone ?? "").trim();
+        const tenant = String(b?.tenant ?? c?.tenant ?? "matama.sgas.ir").trim(), phoneIn = String(b?.adminPhone ?? c?.adminPhone ?? "").trim();
         const token = typeof b?.token === "string" && b.token.trim() ? b.token.trim() : c?.token ?? "";
         const admin = phoneIn ? normalizePhone(phoneIn) : "";
         if (!/^https:\/\/[A-Za-z0-9.-]+(:\d+)?$/.test(baseUrl) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(baseUrl)) return json(res, 400, { error: "baseUrl must be an https address like https://matama-net.ir" });
