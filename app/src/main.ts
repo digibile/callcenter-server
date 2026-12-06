@@ -15,7 +15,7 @@ if (superadminPassword !== undefined && (superadminPassword.length < 10 || super
   process.exit(1);
 }
 const novatel = env.NOVATEL_API_TOKEN
-  ? new NovatelClient({ baseUrl: env.NOVATEL_API_BASE_URL ?? "https://matama-net.ir", token: env.NOVATEL_API_TOKEN, tenant: env.NOVATEL_TENANT ?? "" })
+  ? new NovatelClient({ baseUrl: env.NOVATEL_API_BASE_URL ?? "https://matama-net.ir", token: env.NOVATEL_API_TOKEN, tenant: env.NOVATEL_TENANT ?? "matama.sgas.ir" })
   : null;
 const store = env.STORAGE === "memory" ? new MemoryStore() : new SqliteStore(dbFile);
 let app: ReturnType<typeof createApp>;
