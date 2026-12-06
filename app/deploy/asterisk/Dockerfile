@@ -13,6 +13,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /usr/src
+# Build for the oldest CPU feature set exposed by the production VM.
+# GitHub runners may expose AVX/AVX2 while the production hypervisor only
+# exposes baseline x86-64 + SSE2; native compiler tuning would SIGILL there.
+ENV CFLAGS="-O2 -march=x86-64 -mtune=generic -mno-avx -mno-avx2 -mno-avx512f"
+ENV CXXFLAGS="-O2 -march=x86-64 -mtune=generic -mno-avx -mno-avx2 -mno-avx512f"
 RUN set -eux; \
     curl --retry 5 --retry-all-errors -fsSLo asterisk.tar.gz \
       "https://downloads.asterisk.org/pub/telephony/asterisk/asterisk-${ASTERISK_VERSION}.tar.gz"; \
