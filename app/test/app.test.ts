@@ -1,3 +1,15 @@
+test("connection test verifies both documented CDR history endpoints without importing guessed schemas", async () => {
+  const a = await bootApp({ novatel: true });
+  try {
+    const admin = await a.as("root");
+    const response = await admin("/api/connection/test", { method: "POST" });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ok: true, checks: { cdrLogs: true, cdrFullLogs: true } });
+    assert.ok(a.seen.some((x) => x.url.includes("/cdr/api/v2/cdr/cdrLogs/")));
+    assert.ok(a.seen.some((x) => x.url.includes("/cdr/api/v2/cdr/cdrFullLogs/")));
+  } finally { a.done(); }
+});
+
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { bootApp, ev } from "./helpers.ts";

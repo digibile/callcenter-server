@@ -642,11 +642,15 @@ export function createApp(cfg: AppConfig): { server: Server; store: AppStore; pu
         }
         const n = new Date();
         try {
-          await nv0.cdrLogs({ from_date: `${stamp(n).slice(0, 10)} 00:00:00`, to_date: stamp(n) }, 0);
+          const filter = { from_date: `${stamp(n).slice(0, 10)} 00:00:00`, to_date: stamp(n) };
+          // Verify both documented history endpoints. This is a connectivity check only:
+          // response schemas are not assumed and no provider data is imported here.
+          await nv0.cdrLogs(filter, 0);
+          await nv0.cdrFullLogs(filter, 0);
           const origin = new URL(storedConn()?.baseUrl ?? "https://matama-net.ir").origin;
-          log(user, "matama.connection.test", { ok: true, origin, tenantConfigured: Boolean(storedConn()?.tenant) });
-          console.info("[matama-connection-test] success", JSON.stringify({ origin, tenantConfigured: Boolean(storedConn()?.tenant) }));
-          return json(res, 200, { ok: true });
+          log(user, "matama.connection.test", { ok: true, origin, tenantConfigured: Boolean(storedConn()?.tenant), checks: ["cdrLogs", "cdrFullLogs"] });
+          console.info("[matama-connection-test] success", JSON.stringify({ origin, tenantConfigured: Boolean(storedConn()?.tenant), checks: ["cdrLogs", "cdrFullLogs"] }));
+          return json(res, 200, { ok: true, checks: { cdrLogs: true, cdrFullLogs: true } });
         } catch (e) {
           const httpError = e instanceof NovatelApiError;
           const detail = {

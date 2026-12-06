@@ -413,7 +413,7 @@ $("#cnSave").onclick=async()=>{const body={baseUrl:$("#cnU").value.trim(),tenant
 const r=await api("/api/connection",{method:"PUT",body:JSON.stringify(body)});const j=await r.json();$("#cnMsg").textContent=r.ok?"ذخیره شد.":"ثبت نشد: "+j.error;if(r.ok)loadConn()};
 $("#cnTest").onclick=async()=>{const m=$("#cnMsg");m.textContent="…";const r=await api("/api/connection/test",{method:"POST"});const j=await r.json();
 if(r.status===503){m.textContent="ابتدا نشانی، tenant و توکن متاما را ذخیره کنید."}
-else if(j.ok){m.textContent="اتصال به متاما برقرار است."}
+else if(j.ok){m.textContent="اتصال متاما برقرار است؛ مسیرهای CDR و CDR کامل هر دو پاسخ موفق داده‌اند."}
 else {const d=j.diagnostic||{};const parts=[];
 if(d.status===400)parts.push("متاما پاسخ «Missing or malformed JWT» داده است؛ مقدار فعلی NOVATEL_API_TOKEN توکن معتبر JWT حساب ادمین مرکز تلفن نیست یا اشتباه وارد شده است. توکن تازه را از متاما بگیرید، بدون Bearer و جدا از کلید Webhook ثبت کنید");
 else if(d.status===401)parts.push("متاما توکن فعلی را نامعتبر یا منقضی تشخیص داد؛ توکن تازه لازم است");
