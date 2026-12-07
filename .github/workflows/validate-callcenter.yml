@@ -162,7 +162,7 @@ jobs:
           NOVATEL_SIP_PASSWORD=ci-sip-secret
           NOVATEL_SIP_FROM_USER=ci-sip-user
           ENV
-          printf '[general]\\n' > "$tmp/ari.conf"
+          printf '[general]\n' > "$tmp/ari.conf"
           APP_DIR="$tmp/app" SIP_ENV="$tmp/sip.env" ASTERISK_ENV="$tmp/ari.conf" \
             bash app/deploy/sip/voice-host-preflight.sh > "$tmp/preflight.log"
           grep -q 'asterisk_ai_enabled=OFF (explicit)' "$tmp/preflight.log"
@@ -192,8 +192,8 @@ jobs:
           #!/usr/bin/env bash
           case "${1:-}" in
             restart) exit 0 ;;
-            inspect) printf 'healthy\\n' ;;
-            exec) printf 'No objects found.\\n' ;;
+            inspect) printf 'healthy\n' ;;
+            exec) printf 'No objects found.\n' ;;
             *) exit 2 ;;
           esac
           DOCKER
