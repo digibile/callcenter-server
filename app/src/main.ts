@@ -1,4 +1,4 @@
-import { NovatelClient } from "./client.ts";
+import { NovatelClient, isUsableJwtEnvelope } from "./client.ts";
 import { randomBytes } from "node:crypto";
 import { hashPassword } from "./auth.ts";
 import { createApp } from "./app.ts";
@@ -14,8 +14,14 @@ if (superadminPassword !== undefined && (superadminPassword.length < 10 || super
   console.error("SUPERADMIN_PASSWORD must be 10 to 128 characters.");
   process.exit(1);
 }
-const novatel = env.NOVATEL_API_TOKEN
-  ? new NovatelClient({ baseUrl: env.NOVATEL_API_BASE_URL ?? "https://matama-net.ir", token: env.NOVATEL_API_TOKEN, tenant: env.NOVATEL_TENANT ?? "matama.sgas.ir" })
+// A malformed/stale environment token must not shadow a valid credential saved in the dashboard.
+const envNovatelToken = env.NOVATEL_API_TOKEN;
+const useEnvironmentNovatelToken = isUsableJwtEnvelope(envNovatelToken);
+if (envNovatelToken && !useEnvironmentNovatelToken) {
+  console.warn("[matama-config] NOVATEL_API_TOKEN is not a usable JWT envelope; falling back to dashboard connection settings.");
+}
+const novatel = useEnvironmentNovatelToken
+  ? new NovatelClient({ baseUrl: env.NOVATEL_API_BASE_URL ?? "https://matama-net.ir", token: envNovatelToken!, tenant: env.NOVATEL_TENANT ?? "matama.sgas.ir" })
   : null;
 const store = env.STORAGE === "memory" ? new MemoryStore() : new SqliteStore(dbFile);
 let app: ReturnType<typeof createApp>;
