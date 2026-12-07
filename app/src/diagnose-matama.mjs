@@ -14,7 +14,7 @@ const savedTokenUsable = isUsableJwtEnvelope(saved?.token);
 const tokenSource = envTokenUsable ? "environment" : savedTokenUsable ? "dashboard-settings" : "missing_or_malformed";
 const token = envTokenUsable ? process.env.NOVATEL_API_TOKEN : savedTokenUsable ? saved.token : "";
 const configuredTenant = process.env.NOVATEL_TENANT || saved?.tenant || "";
-const tenant = !configuredTenant || configuredTenant === "982153467" ? "matama.sgas.ir" : configuredTenant;
+const tenant = configuredTenant || "matama.sgas.ir";
 if (!token) {
   console.error(JSON.stringify({ ok: false, error: "matama_not_configured", dbFile }));
   db.close();
