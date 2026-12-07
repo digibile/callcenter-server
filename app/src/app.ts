@@ -161,6 +161,13 @@ export function createApp(cfg: AppConfig): { server: Server; store: AppStore; pu
     const xff = String(req.headers["x-forwarded-for"] ?? "").split(",").map((x) => x.trim()).filter(Boolean);
     const ip = (cfg.trustProxy && xff.length ? xff[xff.length - 1] : req.socket.remoteAddress) ?? "";
     try {
+      // A webhook URL opened directly in a browser is a GET, not a provider delivery.
+      // Return a clear method response instead of a misleading ApiKey "unauthorized".
+      const webhookPaths = ["/api/navatel/Voip/Call", "/api/navatel/Voip/Answer", "/api/navatel/Voip/Endcall"];
+      if (webhookPaths.includes(path) && req.method !== "POST") {
+        res.setHeader("Allow", "POST");
+        return json(res, 405, { ok: false, error: "method_not_allowed", allowedMethod: "POST", detail: "This endpoint accepts Matama webhook POST deliveries only." });
+      }
       // ---- Matama webhooks: three lifecycle URLs, one shared ApiKey ----
       const webhookEvent = req.method === "POST" ? ({
         "/api/navatel/Voip/Call": "ringing",
