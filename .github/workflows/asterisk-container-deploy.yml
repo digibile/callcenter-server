@@ -34,6 +34,7 @@ jobs:
           set -euo pipefail
           bash -n app/deploy/asterisk/configure-novatel-sip.sh
           bash -n app/deploy/asterisk/install-container.sh
+          bash -n app/deploy/sip/voice-host-preflight.sh
           python3 -c "compile(open('app/deploy/asterisk/set-novatel-sip-credentials.py', encoding='utf-8').read(), 'set-novatel-sip-credentials.py', 'exec')"
           bash -n app/deploy/asterisk/test-configure-novatel-sip.sh
           chmod +x app/deploy/asterisk/test-configure-novatel-sip.sh
