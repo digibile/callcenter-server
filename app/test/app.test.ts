@@ -14,6 +14,21 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { bootApp, ev } from "./helpers.ts";
 
+test("Matama webhook browser GETs return 405 while POST ApiKey authentication remains enforced", async () => {
+  const a = await bootApp();
+  try {
+    const paths = ["/api/navatel/Voip/Call", "/api/navatel/Voip/Answer", "/api/navatel/Voip/Endcall"];
+    for (const path of paths) {
+      const get = await a.raw(path);
+      assert.equal(get.status, 405);
+      assert.equal(get.headers.get("allow"), "POST");
+      assert.deepEqual(await get.json(), { ok: false, error: "method_not_allowed", allowedMethod: "POST", detail: "This endpoint accepts Matama webhook POST deliveries only." });
+      const post = await a.raw(path, { method: "POST", body: JSON.stringify({ eventType: "ringing" }), headers: { ApiKey: "wrong-key" } });
+      assert.equal(post.status, 401);
+    }
+  } finally { a.done(); }
+});
+
 test("webhook events become calls with operator/customer attribution, stats and one follow-up task", async () => {
   const a = await bootApp();
   try {
