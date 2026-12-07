@@ -98,7 +98,7 @@ jobs:
             apt-cache policy asterisk 2>/dev/null | sed -n '1,6p'
           fi
           echo "=== NETWORK PORTS ==="
-          if command -v ss >/dev/null 2>&1; then ss -ltn 2>/dev/null | grep -E ':(8080|8088|5060|5062)\b' || echo "No Asterisk/SIP listener found on the usual ports"; fi
+          if command -v ss >/dev/null 2>&1; then ss -lntup 2>/dev/null | grep -E ':(8080|8088|5060|5062)\b' || echo "No Asterisk/SIP listener found on the usual ports"; fi
           echo "=== ASTERISK CONFIG FILE PRESENCE (NO CONTENT) ==="
           for f in /etc/asterisk/asterisk.conf /etc/asterisk/http.conf /etc/asterisk/ari.conf /etc/asterisk/pjsip.conf /etc/asterisk/pjsip-novatel.conf /etc/asterisk/extensions-novatel.conf; do
             if [ -s "$f" ]; then echo "PRESENT $f"; else echo "MISSING $f"; fi
