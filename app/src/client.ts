@@ -37,6 +37,25 @@ export class NovatelApiError extends Error {
 const enc = encodeURIComponent;
 const isRetriable = (status: number) => status === 429 || status >= 500;
 
+/**
+ * Checks only the local JWT envelope before choosing a credential source.
+ * This does not verify the signature; Matama remains the authority for that.
+ */
+export function isUsableJwtEnvelope(value: string | undefined, nowSeconds = Math.floor(Date.now() / 1000)): boolean {
+  if (!value || value !== value.trim() || /\\s/.test(value)) return false;
+  const parts = value.split(".");
+  if (parts.length !== 3 || parts.some((part) => !/^[A-Za-z0-9_-]+$/.test(part))) return false;
+  try {
+    const claims = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+    if (!claims || typeof claims !== "object" || Array.isArray(claims)) return false;
+    if (claims.exp !== undefined && (!Number.isFinite(Number(claims.exp)) || Number(claims.exp) <= nowSeconds)) return false;
+    if (claims.nbf !== undefined && (!Number.isFinite(Number(claims.nbf)) || Number(claims.nbf) > nowSeconds)) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // Only network errors, 429 and 5xx are retried; other 4xx (401/403/404) never are.
 export class NovatelClient {
   private baseUrl: string;
