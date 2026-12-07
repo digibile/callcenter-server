@@ -1,5 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
-import { NovatelClient, NovatelApiError } from "./client.ts";
+import { NovatelClient, NovatelApiError, isUsableJwtEnvelope } from "./client.ts";
 
 const dbFile = process.env.DATABASE_FILE || "/opt/callcenter/data/callcenter.db";
 const db = new DatabaseSync(dbFile);
@@ -9,8 +9,10 @@ const configuredBaseUrl = process.env.NOVATEL_API_BASE_URL || saved?.baseUrl || 
 const baseUrl = String(configuredBaseUrl).replace(/\/+$/, "").toLowerCase() === "https://parskalas.ir"
   ? "https://matama-net.ir"
   : String(configuredBaseUrl).replace(/\/+$/, "");
-const tokenSource = process.env.NOVATEL_API_TOKEN ? "environment" : saved?.token ? "dashboard-settings" : "missing";
-const token = process.env.NOVATEL_API_TOKEN || saved?.token || "";
+const envTokenUsable = isUsableJwtEnvelope(process.env.NOVATEL_API_TOKEN);
+const savedTokenUsable = isUsableJwtEnvelope(saved?.token);
+const tokenSource = envTokenUsable ? "environment" : savedTokenUsable ? "dashboard-settings" : "missing_or_malformed";
+const token = envTokenUsable ? process.env.NOVATEL_API_TOKEN : savedTokenUsable ? saved.token : "";
 const configuredTenant = process.env.NOVATEL_TENANT || saved?.tenant || "";
 const tenant = !configuredTenant || configuredTenant === "982153467" ? "matama.sgas.ir" : configuredTenant;
 if (!token) {
