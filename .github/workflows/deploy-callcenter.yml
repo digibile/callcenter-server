@@ -83,7 +83,7 @@ jobs:
           SERVER_USER: ${{ secrets.SERVER_USER }}
         run: |
           set -euo pipefail
-          ssh -i ~/.ssh/callcenter_deploy -o IdentitiesOnly=yes "${SERVER_USER}@${SERVER_HOST}" \
+          ssh -i ~/.ssh/callcenter_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "${SERVER_USER}@${SERVER_HOST}" \
             'bash /opt/callcenter/deploy/sip/voice-host-preflight.sh'
 
       - name: Read-only production webhook diagnostics
@@ -92,6 +92,6 @@ jobs:
           SERVER_USER: ${{ secrets.SERVER_USER }}
         run: |
           set -euo pipefail
-          ssh -i ~/.ssh/callcenter_deploy -o IdentitiesOnly=yes "${SERVER_USER}@${SERVER_HOST}" \
+          ssh -i ~/.ssh/callcenter_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "${SERVER_USER}@${SERVER_HOST}" \
             'node /opt/callcenter/deploy/webhook-preflight.mjs'
 
