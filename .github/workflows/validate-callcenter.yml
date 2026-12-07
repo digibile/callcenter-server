@@ -174,6 +174,194 @@ jobs:
             exit 1
           fi
           echo "Voice host preflight syntax and secret-redaction checks passed."
+      - name: Validate Novatel credential apply and disable behavior
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile app/deploy/asterisk/set-novatel-sip-credentials.py
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          mkdir -p "$tmp/bin" "$tmp/deploy"
+          cp app/deploy/asterisk/set-novatel-sip-credentials.py "$tmp/deploy/"
+          cat > "$tmp/deploy/configure-novatel-sip.sh" <<'SH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          exit 0
+          SH
+          cat > "$tmp/bin/docker" <<'DOCKER'
+          #!/usr/bin/env bash
+          case "${1:-}" in
+            restart) exit 0 ;;
+            inspect) printf 'healthy\\n' ;;
+            exec) printf 'No objects found.\\n' ;;
+            *) exit 2 ;;
+          esac
+          DOCKER
+          chmod 0755 "$tmp/deploy/configure-novatel-sip.sh" "$tmp/bin/docker"
+          cat > "$tmp/.env" <<'ENV'
+          NOVATEL_SIP_ENABLED=1
+          NOVATEL_SIP_USERNAME=old-user
+          NOVATEL_SIP_PASSWORD=old-secret-value
+          ENV
+          sudo env PATH="$tmp/bin:$PATH" CALLCENTER_ENV_FILE="$tmp/.env" \
+            python3 "$tmp/deploy/set-novatel-sip-credentials.py" --disable > "$tmp/output"
+          grep -q 'Novatel SIP registration is disabled; managed PJSIP profile is absent.' "$tmp/output"
+          grep -q '^NOVATEL_SIP_ENABLED=0        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile app/deploy/sip/render-config.py
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          cat > "$tmp/sip.env" <<'ENV'
+          NOVATEL_SIP_DOMAIN=voice.navaphone.com
+          NOVATEL_SIP_PORT=5062
+          NOVATEL_SIP_USERNAME=ci-test-user
+          NOVATEL_SIP_PASSWORD=ci-test-secret
+          NOVATEL_SIP_FROM_USER=ci-test-user
+          ENV
+          SIP_ALLOW_UNPRIVILEGED=1 SIP_ALLOW_UNPRIVILEGED=1 SIP_ENV_FILE="$tmp/sip.env" ASTERISK_CONFIG_DIR="$tmp/asterisk" python3 app/deploy/sip/render-config.py
+          grep -q 'protocol=tls' "$tmp/asterisk/pjsip-novatel.conf"
+          grep -q 'media_encryption=sdes' "$tmp/asterisk/pjsip-novatel.conf"
+          grep -q 'dtmf_mode=info' "$tmp/asterisk/pjsip-novatel.conf"
+          grep -q 'ci-test-secret' "$tmp/asterisk/pjsip-novatel.conf"
+          test "$(stat -c '%a' "$tmp/asterisk/pjsip-novatel.conf")" = "600"
+          if SIP_ALLOW_UNPRIVILEGED=1 SIP_ENV_FILE="$tmp/sip.env" ASTERISK_CONFIG_DIR="$tmp/asterisk" python3 app/deploy/sip/render-config.py 2>&1 | grep -q 'ci-test-secret'; then
+            echo "Secret leaked to renderer output" >&2
+            exit 1
+          fi
+          echo "Novatel SIP renderer security checks passed."
+
+      - name: Smoke test HTTP service
+        working-directory: app
+        env:
+          HOST: 127.0.0.1
+          PORT: "18080"
+          DATABASE_FILE: ${{ runner.temp }}/callcenter-smoke.db
+        shell: bash
+        run: |
+          set -euo pipefail
+          node src/main.ts > "$RUNNER_TEMP/callcenter-smoke.log" 2>&1 &
+          pid=$!
+          cleanup() { kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; }
+          trap cleanup EXIT
+          ready=0
+          for _ in $(seq 1 30); do
+            if curl --connect-timeout 1 --max-time 3 -fsS http://127.0.0.1:18080/healthz >/dev/null 2>&1; then ready=1; break; fi
+            if ! kill -0 "$pid" 2>/dev/null; then cat "$RUNNER_TEMP/callcenter-smoke.log"; exit 1; fi
+            sleep 1
+          done
+          if [ "$ready" != 1 ]; then cat "$RUNNER_TEMP/callcenter-smoke.log"; exit 1; fi
+          curl --connect-timeout 2 --max-time 5 -fsS http://127.0.0.1:18080/healthz
+          curl --connect-timeout 2 --max-time 5 -fsS -o /dev/null http://127.0.0.1:18080/
+          echo "HTTP health and dashboard smoke tests passed."
+
+ "$tmp/.env"
+          grep -q '^NOVATEL_SIP_USERNAME=        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile app/deploy/sip/render-config.py
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          cat > "$tmp/sip.env" <<'ENV'
+          NOVATEL_SIP_DOMAIN=voice.navaphone.com
+          NOVATEL_SIP_PORT=5062
+          NOVATEL_SIP_USERNAME=ci-test-user
+          NOVATEL_SIP_PASSWORD=ci-test-secret
+          NOVATEL_SIP_FROM_USER=ci-test-user
+          ENV
+          SIP_ALLOW_UNPRIVILEGED=1 SIP_ALLOW_UNPRIVILEGED=1 SIP_ENV_FILE="$tmp/sip.env" ASTERISK_CONFIG_DIR="$tmp/asterisk" python3 app/deploy/sip/render-config.py
+          grep -q 'protocol=tls' "$tmp/asterisk/pjsip-novatel.conf"
+          grep -q 'media_encryption=sdes' "$tmp/asterisk/pjsip-novatel.conf"
+          grep -q 'dtmf_mode=info' "$tmp/asterisk/pjsip-novatel.conf"
+          grep -q 'ci-test-secret' "$tmp/asterisk/pjsip-novatel.conf"
+          test "$(stat -c '%a' "$tmp/asterisk/pjsip-novatel.conf")" = "600"
+          if SIP_ALLOW_UNPRIVILEGED=1 SIP_ENV_FILE="$tmp/sip.env" ASTERISK_CONFIG_DIR="$tmp/asterisk" python3 app/deploy/sip/render-config.py 2>&1 | grep -q 'ci-test-secret'; then
+            echo "Secret leaked to renderer output" >&2
+            exit 1
+          fi
+          echo "Novatel SIP renderer security checks passed."
+
+      - name: Smoke test HTTP service
+        working-directory: app
+        env:
+          HOST: 127.0.0.1
+          PORT: "18080"
+          DATABASE_FILE: ${{ runner.temp }}/callcenter-smoke.db
+        shell: bash
+        run: |
+          set -euo pipefail
+          node src/main.ts > "$RUNNER_TEMP/callcenter-smoke.log" 2>&1 &
+          pid=$!
+          cleanup() { kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; }
+          trap cleanup EXIT
+          ready=0
+          for _ in $(seq 1 30); do
+            if curl --connect-timeout 1 --max-time 3 -fsS http://127.0.0.1:18080/healthz >/dev/null 2>&1; then ready=1; break; fi
+            if ! kill -0 "$pid" 2>/dev/null; then cat "$RUNNER_TEMP/callcenter-smoke.log"; exit 1; fi
+            sleep 1
+          done
+          if [ "$ready" != 1 ]; then cat "$RUNNER_TEMP/callcenter-smoke.log"; exit 1; fi
+          curl --connect-timeout 2 --max-time 5 -fsS http://127.0.0.1:18080/healthz
+          curl --connect-timeout 2 --max-time 5 -fsS -o /dev/null http://127.0.0.1:18080/
+          echo "HTTP health and dashboard smoke tests passed."
+
+ "$tmp/.env"
+          grep -q '^NOVATEL_SIP_PASSWORD=        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile app/deploy/sip/render-config.py
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          cat > "$tmp/sip.env" <<'ENV'
+          NOVATEL_SIP_DOMAIN=voice.navaphone.com
+          NOVATEL_SIP_PORT=5062
+          NOVATEL_SIP_USERNAME=ci-test-user
+          NOVATEL_SIP_PASSWORD=ci-test-secret
+          NOVATEL_SIP_FROM_USER=ci-test-user
+          ENV
+          SIP_ALLOW_UNPRIVILEGED=1 SIP_ALLOW_UNPRIVILEGED=1 SIP_ENV_FILE="$tmp/sip.env" ASTERISK_CONFIG_DIR="$tmp/asterisk" python3 app/deploy/sip/render-config.py
+          grep -q 'protocol=tls' "$tmp/asterisk/pjsip-novatel.conf"
+          grep -q 'media_encryption=sdes' "$tmp/asterisk/pjsip-novatel.conf"
+          grep -q 'dtmf_mode=info' "$tmp/asterisk/pjsip-novatel.conf"
+          grep -q 'ci-test-secret' "$tmp/asterisk/pjsip-novatel.conf"
+          test "$(stat -c '%a' "$tmp/asterisk/pjsip-novatel.conf")" = "600"
+          if SIP_ALLOW_UNPRIVILEGED=1 SIP_ENV_FILE="$tmp/sip.env" ASTERISK_CONFIG_DIR="$tmp/asterisk" python3 app/deploy/sip/render-config.py 2>&1 | grep -q 'ci-test-secret'; then
+            echo "Secret leaked to renderer output" >&2
+            exit 1
+          fi
+          echo "Novatel SIP renderer security checks passed."
+
+      - name: Smoke test HTTP service
+        working-directory: app
+        env:
+          HOST: 127.0.0.1
+          PORT: "18080"
+          DATABASE_FILE: ${{ runner.temp }}/callcenter-smoke.db
+        shell: bash
+        run: |
+          set -euo pipefail
+          node src/main.ts > "$RUNNER_TEMP/callcenter-smoke.log" 2>&1 &
+          pid=$!
+          cleanup() { kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; }
+          trap cleanup EXIT
+          ready=0
+          for _ in $(seq 1 30); do
+            if curl --connect-timeout 1 --max-time 3 -fsS http://127.0.0.1:18080/healthz >/dev/null 2>&1; then ready=1; break; fi
+            if ! kill -0 "$pid" 2>/dev/null; then cat "$RUNNER_TEMP/callcenter-smoke.log"; exit 1; fi
+            sleep 1
+          done
+          if [ "$ready" != 1 ]; then cat "$RUNNER_TEMP/callcenter-smoke.log"; exit 1; fi
+          curl --connect-timeout 2 --max-time 5 -fsS http://127.0.0.1:18080/healthz
+          curl --connect-timeout 2 --max-time 5 -fsS -o /dev/null http://127.0.0.1:18080/
+          echo "HTTP health and dashboard smoke tests passed."
+
+ "$tmp/.env"
+          if grep -Eq 'old-secret-value|old-user|navatel-registration' "$tmp/output"; then
+            echo "Credential apply test leaked a credential or reported a loaded disabled profile" >&2
+            exit 1
+          fi
+          echo "Novatel credential script syntax and disabled-profile apply test passed."
+
       - name: Validate Novatel SIP config renderer
         shell: bash
         run: |
