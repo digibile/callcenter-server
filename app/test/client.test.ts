@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { NovatelClient, NovatelApiError, parseEpochSeconds } from "../src/client.ts";
+import { NovatelClient, NovatelApiError, parseEpochSeconds, isUsableJwtEnvelope } from "../src/client.ts";
 
 type Call = { url: string; init: RequestInit };
 function fake(responses: Array<Response | Error>) {
@@ -77,4 +77,15 @@ test("recording path is encoded; epoch exponent parsed", async () => {
   assert.equal(calls[0].url, "https://matama-net.ir/ipbx/api/v1/download/89ef297c.mp3");
   assert.equal(r.contentType, "audio/mpeg");
   assert.equal(parseEpochSeconds("1.780230272e+09"), 1780230272);
+});
+
+test("JWT envelope validation rejects malformed, expired and not-yet-active tokens", () => {
+  const b64 = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const valid = `e30.${b64({ exp: 2000, iat: 1000 })}.signature`;
+  assert.equal(isUsableJwtEnvelope(valid, 1500), true);
+  assert.equal(isUsableJwtEnvelope(valid, 2000), false);
+  assert.equal(isUsableJwtEnvelope(`e30.${b64({ nbf: 2000 })}.signature`, 1500), false);
+  assert.equal(isUsableJwtEnvelope("opaque-api-key", 1500), false);
+  assert.equal(isUsableJwtEnvelope(`e30.not-json.signature`, 1500), false);
+  assert.equal(isUsableJwtEnvelope(`e30.${b64({})}.signature `, 1500), false);
 });
