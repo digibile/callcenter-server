@@ -5,10 +5,6 @@ on:
   workflow_run:
     workflows: ["Deploy isolated Asterisk media service"]
     types: [completed]
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/diagnose-asterisk-container.yml"
 
 permissions:
   contents: read
@@ -28,26 +24,27 @@ jobs:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
           SERVER_USER: ${{ secrets.SERVER_USER }}
           SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+          SERVER_KNOWN_HOSTS: ${{ secrets.SERVER_KNOWN_HOSTS }}
         run: |
           set -euo pipefail
           test -n "$SERVER_HOST"
           test -n "$SERVER_USER"
           test -n "$SERVER_SSH_KEY"
+          test -n "$SERVER_KNOWN_HOSTS"
 
       - name: Configure SSH
         env:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
           SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+          SERVER_KNOWN_HOSTS: ${{ secrets.SERVER_KNOWN_HOSTS }}
         run: |
           set -euo pipefail
           install -m 700 -d ~/.ssh
           printf '%s\n' "$SERVER_SSH_KEY" > ~/.ssh/asterisk_diag
           chmod 600 ~/.ssh/asterisk_diag
-          for attempt in 1 2 3 4 5; do
-            if ssh-keyscan -T 8 -H "$SERVER_HOST" >> ~/.ssh/known_hosts 2>/dev/null; then exit 0; fi
-            sleep 8
-          done
-          exit 1
+          printf '%s\n' "$SERVER_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+          ssh-keygen -F "$SERVER_HOST" -f ~/.ssh/known_hosts >/dev/null || { echo "::error::SERVER_KNOWN_HOSTS does not contain the configured SERVER_HOST"; exit 1; }
 
       - name: Read-only Asterisk container diagnostics
         env:
@@ -55,7 +52,7 @@ jobs:
           SERVER_USER: ${{ secrets.SERVER_USER }}
         run: |
           set -euo pipefail
-          ssh -i ~/.ssh/asterisk_diag -o IdentitiesOnly=yes -o ConnectTimeout=15 "${SERVER_USER}@${SERVER_HOST}" 'bash -s' <<'REMOTE'
+          ssh -i ~/.ssh/asterisk_diag -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 "${SERVER_USER}@${SERVER_HOST}" 'bash -s' <<'REMOTE'
           set -euo pipefail
           echo "===== CONTAINER ====="
           docker ps -a --filter name=callcenter-asterisk --format 'status={{.Status}} image={{.Image}}'
