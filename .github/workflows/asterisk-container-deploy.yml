@@ -150,7 +150,7 @@ jobs:
           set -euo pipefail
           rsync -az --delete -e "ssh -i ~/.ssh/asterisk_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15" \
             app/deploy/asterisk/ "${SERVER_USER}@${SERVER_HOST}:/tmp/callcenter-asterisk-deploy/"
-          rsync -az -e "ssh -i ~/.ssh/asterisk_deploy -o IdentitiesOnly=yes -o ConnectTimeout=15" \
+          rsync -az -e "ssh -i ~/.ssh/asterisk_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15" \
             /tmp/callcenter-asterisk-image.tar.gz "${SERVER_USER}@${SERVER_HOST}:/tmp/callcenter-asterisk-image.tar.gz"
 
       - name: Load image, install and verify isolated Asterisk
@@ -159,6 +159,6 @@ jobs:
           SERVER_USER: ${{ secrets.SERVER_USER }}
         run: |
           set -euo pipefail
-          ssh -i ~/.ssh/asterisk_deploy -o IdentitiesOnly=yes -o ConnectTimeout=15 \
+          ssh -i ~/.ssh/asterisk_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 \
             "${SERVER_USER}@${SERVER_HOST}" \
             'set -euo pipefail; test "$(id -u)" -eq 0; gzip -dc /tmp/callcenter-asterisk-image.tar.gz | docker load; rm -f /tmp/callcenter-asterisk-image.tar.gz; chmod 0755 /tmp/callcenter-asterisk-deploy/install-container.sh; /tmp/callcenter-asterisk-deploy/install-container.sh; systemctl is-active --quiet callcenter; curl --connect-timeout 2 --max-time 5 -fsS http://127.0.0.1:8080/healthz'
