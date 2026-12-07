@@ -123,16 +123,23 @@ jobs:
           print("sip_username_present=" + ("yes" if bool(values.get("NOVATEL_SIP_USERNAME")) else "no"))
           print("sip_password_present=" + ("yes" if bool(values.get("NOVATEL_SIP_PASSWORD")) else "no"))
           print("sip_profile_present=" + ("yes" if Path("/opt/callcenter-asterisk/config/pjsip.novatel.conf").is_file() else "no"))
+          print("asterisk_ai_enabled=" + values.get("ASTERISK_AI_ENABLED", "missing"))
+          print("inbound_route_confirmed=" + values.get("ASTERISK_INBOUND_ROUTE_CONFIRMED", "missing"))
+          print("ai_api_key_present=" + ("yes" if bool(values.get("AI_API_KEY")) else "no"))
+          print("ai_stt_model_present=" + ("yes" if bool(values.get("AI_STT_MODEL")) else "no"))
+          print("ai_tts_model_present=" + ("yes" if bool(values.get("AI_TTS_MODEL")) else "no"))
           PY
           registration="$(docker exec callcenter-asterisk asterisk -rx 'pjsip show registrations' 2>/dev/null || true)"
-          if printf '%s' "$registration" | grep -qi 'Registered'; then
+          if printf '%s' "$registration" | grep -Eqi '(^|[[:space:]])Registered([[:space:]]|$)'; then
             echo "sip_registration=registered"
-          elif printf '%s' "$registration" | grep -qi 'Rejected'; then
+          elif printf '%s' "$registration" | grep -Eqi '(^|[[:space:]])Rejected([[:space:]]|$)'; then
             echo "sip_registration=rejected"
+          elif printf '%s' "$registration" | grep -Eqi '(^|[[:space:]])Unregistered([[:space:]]|$)'; then
+            echo "sip_registration=unregistered"
           elif printf '%s' "$registration" | grep -qi 'No objects found'; then
             echo "sip_registration=not_configured"
           else
-            echo "sip_registration=unknown_or_unregistered"
+            echo "sip_registration=unknown"
           fi
           unset registration
           echo "===== SIP FAILURE COUNTS (LAST 30 MINUTES; NO RAW LOGS) ====="
