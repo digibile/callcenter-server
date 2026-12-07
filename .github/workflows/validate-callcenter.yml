@@ -162,7 +162,7 @@ jobs:
           NOVATEL_SIP_PASSWORD=ci-sip-secret
           NOVATEL_SIP_FROM_USER=ci-sip-user
           ENV
-          printf '[general]\\n' > "$tmp/ari.conf"
+          printf '[general]\n' > "$tmp/ari.conf"
           APP_DIR="$tmp/app" SIP_ENV="$tmp/sip.env" ASTERISK_ENV="$tmp/ari.conf" \
             bash app/deploy/sip/voice-host-preflight.sh > "$tmp/preflight.log"
           grep -q 'asterisk_ai_enabled=OFF (explicit)' "$tmp/preflight.log"
@@ -174,6 +174,45 @@ jobs:
             exit 1
           fi
           echo "Voice host preflight syntax and secret-redaction checks passed."
+      - name: Validate Novatel credential apply and disable behavior
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile app/deploy/asterisk/set-novatel-sip-credentials.py
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          mkdir -p "$tmp/bin" "$tmp/deploy"
+          cp app/deploy/asterisk/set-novatel-sip-credentials.py "$tmp/deploy/"
+          cat > "$tmp/deploy/configure-novatel-sip.sh" <<'SH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          exit 0
+          SH
+          cat > "$tmp/bin/docker" <<'DOCKER'
+          #!/usr/bin/env bash
+          case "${1:-}" in
+            restart) exit 0 ;;
+            inspect) printf 'healthy\n' ;;
+            exec) printf 'No objects found.\n' ;;
+            *) exit 2 ;;
+          esac
+          DOCKER
+          chmod 0755 "$tmp/deploy/configure-novatel-sip.sh" "$tmp/bin/docker"
+          cat > "$tmp/.env" <<'ENV'
+          NOVATEL_SIP_ENABLED=1
+          NOVATEL_SIP_USERNAME=old-user
+          NOVATEL_SIP_PASSWORD=old-secret-value
+          ENV
+          sudo env PATH="$tmp/bin:$PATH" CALLCENTER_ENV_FILE="$tmp/.env" python3 "$tmp/deploy/set-novatel-sip-credentials.py" --disable > "$tmp/output"
+          grep -q 'Novatel SIP registration is disabled; managed PJSIP profile is absent.' "$tmp/output"
+          grep -q '^NOVATEL_SIP_ENABLED=0$' "$tmp/.env"
+          grep -q '^NOVATEL_SIP_USERNAME=$' "$tmp/.env"
+          grep -q '^NOVATEL_SIP_PASSWORD=$' "$tmp/.env"
+          if grep -Eq 'old-secret-value|old-user|navatel-registration' "$tmp/output"; then
+            echo "Credential apply test leaked a credential or reported a loaded disabled profile" >&2
+            exit 1
+          fi
+          echo "Novatel credential script syntax and disabled-profile apply test passed."
       - name: Validate Novatel SIP config renderer
         shell: bash
         run: |
