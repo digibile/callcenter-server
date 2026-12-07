@@ -28,26 +28,27 @@ jobs:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
           SERVER_USER: ${{ secrets.SERVER_USER }}
           SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+          SERVER_KNOWN_HOSTS: ${{ secrets.SERVER_KNOWN_HOSTS }}
         run: |
           set -euo pipefail
           test -n "$SERVER_HOST"
           test -n "$SERVER_USER"
           test -n "$SERVER_SSH_KEY"
+          test -n "$SERVER_KNOWN_HOSTS"
 
       - name: Configure SSH
         env:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
           SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+          SERVER_KNOWN_HOSTS: ${{ secrets.SERVER_KNOWN_HOSTS }}
         run: |
           set -euo pipefail
           install -m 700 -d ~/.ssh
           printf '%s\n' "$SERVER_SSH_KEY" > ~/.ssh/asterisk_diag
           chmod 600 ~/.ssh/asterisk_diag
-          for attempt in 1 2 3 4 5; do
-            if ssh-keyscan -T 8 -H "$SERVER_HOST" >> ~/.ssh/known_hosts 2>/dev/null; then exit 0; fi
-            sleep 8
-          done
-          exit 1
+          printf '%s\n' "$SERVER_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+          ssh-keygen -F "$SERVER_HOST" -f ~/.ssh/known_hosts >/dev/null || { echo "::error::SERVER_KNOWN_HOSTS does not contain the configured SERVER_HOST"; exit 1; }
 
       - name: Read-only Asterisk container diagnostics
         env:
@@ -55,7 +56,7 @@ jobs:
           SERVER_USER: ${{ secrets.SERVER_USER }}
         run: |
           set -euo pipefail
-          ssh -i ~/.ssh/asterisk_diag -o IdentitiesOnly=yes -o ConnectTimeout=15 "${SERVER_USER}@${SERVER_HOST}" 'bash -s' <<'REMOTE'
+          ssh -i ~/.ssh/asterisk_diag -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 "${SERVER_USER}@${SERVER_HOST}" 'bash -s' <<'REMOTE'
           set -euo pipefail
           echo "===== CONTAINER ====="
           docker ps -a --filter name=callcenter-asterisk --format 'status={{.Status}} image={{.Image}}'
@@ -88,6 +89,27 @@ jobs:
             fi
             rm -f "$NETRC" /tmp/ari-diag.json
           fi
+          echo "===== NOVATEL NETWORK REACHABILITY ====="
+          if getent ahostsv4 voice.navaphone.com >/dev/null 2>&1; then
+            echo "provider_dns=resolved"
+          else
+            echo "provider_dns=failed"
+          fi
+          if timeout 6 bash -c 'cat < /dev/null > /dev/tcp/voice.navaphone.com/5062' 2>/dev/null; then
+            echo "provider_tcp_5062=reachable"
+          else
+            echo "provider_tcp_5062=unreachable"
+          fi
+          tls_probe="$(timeout 8 openssl s_client -connect voice.navaphone.com:5062 -servername voice.navaphone.com -tls1_2 -brief </dev/null 2>&1 || true)"
+          if printf '%s' "$tls_probe" | grep -q 'CONNECTION ESTABLISHED'; then
+            echo "provider_tls12=established"
+          elif printf '%s' "$tls_probe" | grep -Eqi 'alert|error|refused|timed out'; then
+            echo "provider_tls12=failed"
+          else
+            echo "provider_tls12=unknown"
+          fi
+          printf '%s\n' "$tls_probe" | grep -E 'Protocol version:|Ciphersuite:|Verification:|Verify return code:' || true
+          unset tls_probe
           echo "===== NOVATEL SIP STATE ====="
           python3 - <<'PY'
           from pathlib import Path
@@ -101,20 +123,38 @@ jobs:
           print("sip_username_present=" + ("yes" if bool(values.get("NOVATEL_SIP_USERNAME")) else "no"))
           print("sip_password_present=" + ("yes" if bool(values.get("NOVATEL_SIP_PASSWORD")) else "no"))
           print("sip_profile_present=" + ("yes" if Path("/opt/callcenter-asterisk/config/pjsip.novatel.conf").is_file() else "no"))
+          print("asterisk_ai_enabled=" + values.get("ASTERISK_AI_ENABLED", "missing"))
+          print("inbound_route_confirmed=" + values.get("ASTERISK_INBOUND_ROUTE_CONFIRMED", "missing"))
+          print("ai_api_key_present=" + ("yes" if bool(values.get("AI_API_KEY")) else "no"))
+          print("ai_stt_model_present=" + ("yes" if bool(values.get("AI_STT_MODEL")) else "no"))
+          print("ai_tts_model_present=" + ("yes" if bool(values.get("AI_TTS_MODEL")) else "no"))
           PY
           registration="$(docker exec callcenter-asterisk asterisk -rx 'pjsip show registrations' 2>/dev/null || true)"
-          if printf '%s' "$registration" | grep -qi 'Registered'; then
+          if printf '%s' "$registration" | grep -Eqi '(^|[[:space:]])Registered([[:space:]]|$)'; then
             echo "sip_registration=registered"
-          elif printf '%s' "$registration" | grep -qi 'Rejected'; then
+          elif printf '%s' "$registration" | grep -Eqi '(^|[[:space:]])Rejected([[:space:]]|$)'; then
             echo "sip_registration=rejected"
+          elif printf '%s' "$registration" | grep -Eqi '(^|[[:space:]])Unregistered([[:space:]]|$)'; then
+            echo "sip_registration=unregistered"
           elif printf '%s' "$registration" | grep -qi 'No objects found'; then
             echo "sip_registration=not_configured"
           else
-            echo "sip_registration=unknown_or_unregistered"
+            echo "sip_registration=unknown"
           fi
           unset registration
-          echo "===== ASTERISK LOG TAIL ====="
-          docker logs --tail 140 callcenter-asterisk 2>&1 | sed -E 's/(password|secret|token)=([^ ,;]+)/\1=[redacted]/Ig' || true
+          echo "===== SIP FAILURE COUNTS (LAST 30 MINUTES; NO RAW LOGS) ====="
+          recent_logs="$(docker logs --since 30m callcenter-asterisk 2>&1 || true)"
+          printf '%s\\n' "$recent_logs" | awk '
+            BEGIN { timeout=0; tls=0; auth=0 }
+            /No response received|Maximum retries reached/ { timeout++ }
+            /TLS|SSL|certificate verify|handshake/ { tls++ }
+            /401 Unauthorized|403 Forbidden|authentication failed/ { auth++ }
+            END {
+              print "sip_timeout_events=" timeout
+              print "sip_tls_events=" tls
+              print "sip_auth_events=" auth
+            }'
+          unset recent_logs
           echo "===== APPLICATION HEALTH ====="
           systemctl is-active callcenter || true
           curl --connect-timeout 2 --max-time 5 -fsS http://127.0.0.1:8080/healthz || true

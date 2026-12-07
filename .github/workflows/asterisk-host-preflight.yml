@@ -2,11 +2,6 @@ name: Asterisk host preflight
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/asterisk-host-preflight.yml"
-      - "app/deploy/sip/**"
 
 permissions:
   contents: read
@@ -25,27 +20,27 @@ jobs:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
           SERVER_USER: ${{ secrets.SERVER_USER }}
           SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+          SERVER_KNOWN_HOSTS: ${{ secrets.SERVER_KNOWN_HOSTS }}
         run: |
           set -euo pipefail
           test -n "$SERVER_HOST" || { echo "::error::Missing SERVER_HOST secret"; exit 1; }
           test -n "$SERVER_USER" || { echo "::error::Missing SERVER_USER secret"; exit 1; }
           test -n "$SERVER_SSH_KEY" || { echo "::error::Missing SERVER_SSH_KEY secret"; exit 1; }
+          test -n "$SERVER_KNOWN_HOSTS" || { echo "::error::Missing SERVER_KNOWN_HOSTS secret (pinned SSH host key)"; exit 1; }
 
       - name: Configure SSH
         env:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
           SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+          SERVER_KNOWN_HOSTS: ${{ secrets.SERVER_KNOWN_HOSTS }}
         run: |
           set -euo pipefail
           install -m 700 -d ~/.ssh
           printf '%s\n' "$SERVER_SSH_KEY" > ~/.ssh/asterisk_preflight
           chmod 600 ~/.ssh/asterisk_preflight
-          for attempt in 1 2 3 4 5; do
-            if ssh-keyscan -T 8 -H "$SERVER_HOST" >> ~/.ssh/known_hosts 2>/dev/null; then exit 0; fi
-            sleep 8
-          done
-          echo "::error::Could not verify the deployment host SSH key"
-          exit 1
+          printf '%s\n' "$SERVER_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+          ssh-keygen -F "$SERVER_HOST" -f ~/.ssh/known_hosts >/dev/null || { echo "::error::SERVER_KNOWN_HOSTS does not contain the configured SERVER_HOST"; exit 1; }
 
       - name: Inspect Asterisk and host capacity (read-only)
         env:
@@ -53,7 +48,7 @@ jobs:
           SERVER_USER: ${{ secrets.SERVER_USER }}
         run: |
           set -euo pipefail
-          ssh -i ~/.ssh/asterisk_preflight -o IdentitiesOnly=yes -o ConnectTimeout=12 \
+          ssh -i ~/.ssh/asterisk_preflight -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=12 \
             "${SERVER_USER}@${SERVER_HOST}" 'bash -s' <<'REMOTE'
           set +e
           echo "=== OPERATING SYSTEM ==="
@@ -103,7 +98,7 @@ jobs:
             apt-cache policy asterisk 2>/dev/null | sed -n '1,6p'
           fi
           echo "=== NETWORK PORTS ==="
-          if command -v ss >/dev/null 2>&1; then ss -ltn 2>/dev/null | grep -E ':(8080|8088|5060|5062)\b' || echo "No Asterisk/SIP listener found on the usual ports"; fi
+          if command -v ss >/dev/null 2>&1; then ss -lntup 2>/dev/null | grep -E ':(8080|8088|5060|5062)\b' || echo "No Asterisk/SIP listener found on the usual ports"; fi
           echo "=== ASTERISK CONFIG FILE PRESENCE (NO CONTENT) ==="
           for f in /etc/asterisk/asterisk.conf /etc/asterisk/http.conf /etc/asterisk/ari.conf /etc/asterisk/pjsip.conf /etc/asterisk/pjsip-novatel.conf /etc/asterisk/extensions-novatel.conf; do
             if [ -s "$f" ]; then echo "PRESENT $f"; else echo "MISSING $f"; fi
