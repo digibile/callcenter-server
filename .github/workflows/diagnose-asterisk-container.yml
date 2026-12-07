@@ -5,6 +5,10 @@ on:
   workflow_run:
     workflows: ["Deploy isolated Asterisk media service"]
     types: [completed]
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/diagnose-asterisk-container.yml"
 
 permissions:
   contents: read
@@ -85,6 +89,27 @@ jobs:
             fi
             rm -f "$NETRC" /tmp/ari-diag.json
           fi
+          echo "===== NOVATEL NETWORK REACHABILITY ====="
+          if getent ahostsv4 voice.navaphone.com >/dev/null 2>&1; then
+            echo "provider_dns=resolved"
+          else
+            echo "provider_dns=failed"
+          fi
+          if timeout 6 bash -c 'cat < /dev/null > /dev/tcp/voice.navaphone.com/5062' 2>/dev/null; then
+            echo "provider_tcp_5062=reachable"
+          else
+            echo "provider_tcp_5062=unreachable"
+          fi
+          tls_probe="$(timeout 8 openssl s_client -connect voice.navaphone.com:5062 -servername voice.navaphone.com -tls1_2 -brief </dev/null 2>&1 || true)"
+          if printf '%s' "$tls_probe" | grep -q 'CONNECTION ESTABLISHED'; then
+            echo "provider_tls12=established"
+          elif printf '%s' "$tls_probe" | grep -Eqi 'alert|error|refused|timed out'; then
+            echo "provider_tls12=failed"
+          else
+            echo "provider_tls12=unknown"
+          fi
+          printf '%s\n' "$tls_probe" | grep -E 'Protocol version:|Ciphersuite:|Verification:|Verify return code:' || true
+          unset tls_probe
           echo "===== NOVATEL SIP STATE ====="
           python3 - <<'PY'
           from pathlib import Path
@@ -110,8 +135,19 @@ jobs:
             echo "sip_registration=unknown_or_unregistered"
           fi
           unset registration
-          echo "===== ASTERISK LOG TAIL ====="
-          docker logs --tail 140 callcenter-asterisk 2>&1 | sed -E 's/(password|secret|token)=([^ ,;]+)/\1=[redacted]/Ig' || true
+          echo "===== SIP FAILURE COUNTS (LAST 30 MINUTES; NO RAW LOGS) ====="
+          recent_logs="$(docker logs --since 30m callcenter-asterisk 2>&1 || true)"
+          printf '%s\\n' "$recent_logs" | awk '
+            BEGIN { timeout=0; tls=0; auth=0 }
+            /No response received|Maximum retries reached/ { timeout++ }
+            /TLS|SSL|certificate verify|handshake/ { tls++ }
+            /401 Unauthorized|403 Forbidden|authentication failed/ { auth++ }
+            END {
+              print "sip_timeout_events=" timeout
+              print "sip_tls_events=" tls
+              print "sip_auth_events=" auth
+            }'
+          unset recent_logs
           echo "===== APPLICATION HEALTH ====="
           systemctl is-active callcenter || true
           curl --connect-timeout 2 --max-time 5 -fsS http://127.0.0.1:8080/healthz || true
